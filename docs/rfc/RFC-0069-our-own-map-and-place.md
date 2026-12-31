@@ -1,10 +1,10 @@
 # RFC-0069: Our own map and place: SLAM from a depth camera, a small depth sensor or a lidar
 
-**Status:** Proposed, 2026-12-31, second version: the whole design and its plan, for the
-operator's review. The operator asked for a module of our own, on settled principles, that works
-without a lidar, runs in the simulator without knowing the map, and can be watched and compared in
-the Observatory. The robotics lab reviewed the first version the same day; its findings are in
-this text. Only an experiment exists (section 9).
+**Status:** Proposed, 2026-12-31, third version: the whole design and its plan, for the operator's
+review. The operator asked for a module of our own, on settled principles, that works without a
+lidar, runs in the simulator without knowing the map, and can be watched and compared in the
+Observatory. The robotics lab (twice) and an advisor reviewed it the same day; their findings are
+in this text. Only an experiment exists (section 9).
 **Belongs to:** [RFC-0068](RFC-0068-the-robot-knows-the-home.md), whose first day needs a map.
 **Builds on:** [RFC-0040](RFC-0040-locations-and-prior-maps.md) (a site holds its maps),
 [RFC-0038](RFC-0038-navigator-for-any-robot.md) (localisation as a plugin),
@@ -46,22 +46,38 @@ What a narrow view costs:
 
 ## 3. What we base it on
 
-| Known work | Licence | What it is | Use here |
-| --- | --- | --- | --- |
-| **`maploc`**, in Pollen's `microduck` | Apache 2.0 | the library inside the duck's `mapd`: matching, a net of places, loop closure, being lost, going on from a saved map. Rust, about 5,000 lines with its tests | **our base for the method, and the one to beat.** Translated parts name their source |
-| Cartographer, SLAM Toolbox, RTAB-Map | Apache 2.0, LGPL 2.1, BSD | complete systems. The first is no longer maintained, the second needs ROS, the third has no Python package that we found | principles; RTAB-Map perhaps to compare with |
-| GTSAM | BSD | solves large nets, has a Python package | only if our own small solver is too slow |
-| small_gicp, KISS-SLAM | MIT | made for dense 3D clouds | none: our views have 8 to 360 points |
+**On `maploc`, the library inside the duck's `mapd`.** We take its core as the start of our own
+module and change what is the duck's. It is Pollen's, Apache 2.0, about 5,000 lines of Rust with
+its tests. It has what is hard and slow to get right: matching that says how sure it is in each
+direction, the net of places, loop closure with its checks, being lost and finding itself again,
+and going on from a saved map.
 
-**Why not `maploc` as it is:** it maps only at stops, because 64 distances say too little in
-passing. A depth camera can map while driving. It also reads the duck's own messages and joints,
-and the lab builds no Rust today. **Why not from scratch:** its order of work is right, and its
-authors have already met the failures.
+| Part of `maploc` | We |
+| --- | --- |
+| voting views into one place, matching, the net, loop closure, lost, saved sessions | keep. They know no sensor and no duck |
+| its input: the duck's messages, head joints and 64 distances | replace: movement and points from any sensor |
+| its rule for a new place: only while the robot stands | change: after some driving or turning. A stop stays the best case, since our robot also turns round to look |
 
-**The way out:** if our module is not at least as good as `maploc` on the duck's own drives, we
-stop and take `maploc` itself, with an input of our own. That is known after step 2.
+**Why not write it anew.** The experiment of section 9 did, and left out two things that `maploc`
+has: every view counts, not one in five, and the last few places are put right after every match,
+not only at a loop. That is most likely why it was half a metre off on the way.
 
-No new software is needed for this plan. `numpy` is used in the repository already.
+**What it costs: Rust in our repository.** Building it and its tests becomes a job on GitHub, and
+changes need someone who reads Rust, which the agents do. Cargo is on this machine, and the lab
+already compiles Pollen's programs for the simulator. The licence text stays with the code, and
+changed files say so.
+
+**A trial comes first.** Not known yet: whether the core builds outside Pollen's repository, and
+whether loop closure stays safe when places are kept while driving. If either fails, we write the
+module in Python on the same method.
+
+| Others looked at | Licence | Why not the base |
+| --- | --- | --- |
+| Cartographer | Apache 2.0 | no longer maintained |
+| SLAM Toolbox | LGPL 2.1 | needs ROS |
+| RTAB-Map | BSD | large, C++, no Python package that we found. A good one to compare with |
+| GTSAM | BSD | only solves nets |
+| small_gicp, KISS-SLAM | MIT | for dense 3D clouds; our views have 8 to 360 points |
 
 ## 4. The parts
 
@@ -96,15 +112,24 @@ does, so that a long sum never holds up a stop.
    a degree of heading to 0.1 s of error in time.
 2. **Match.** The view is placed on what was seen in the last few metres, on cells finer than the
    map's. The answer carries how sure it is in each direction.
-3. **Keep.** After some driving or turning the view is kept as a place in the net, tied to the one
-   before.
-4. **Recognise.** Near an old place, the view is compared with that one too. The tie counts only
+3. **Vote.** Every view adds to the place being kept, so that one bad picture counts little. After
+   some driving or turning a new place begins, tied to the one before.
+4. **Straighten the near.** The last few places are put right together after every match, not only
+   at a loop.
+5. **Recognise.** Near an old place, the view is compared with that one too. The tie counts only
    if it fits well, no other placing fits nearly as well, and the rest of the net agrees. A large
    jump waits for a second view from another place: the duck once jumped 0.9 m and touched
    something.
-5. **Put right.** The net is pulled straight, and the map is drawn again from it.
-6. **Lost.** When nothing fits, it says so. The robot stops and turns to look, and never drives on
-   a guess.
+6. **Put right.** The whole net is pulled straight, and the map is drawn again from it.
+7. **Lost.** When nothing fits, it says so. What the robot then does is the navigator's: it stops
+   and looks, and never drives on a guess.
+
+**Time comes from the messages, never from the module's own clock.** The simulator can run in
+steps, and the navigator then waits for the answer. Otherwise the result depends on how busy the
+machine is.
+
+**The sensor's noise and the wheels' faults are the robot's values.** They come with the views and
+the movement, from its profile. Only the method's own settings live in the module, in one place.
 
 **What moves with the map.** When the net is put right, each part moves differently. So everything
 remembered is tied to the kept place it was seen from. The navigator gets two additions: the
@@ -121,12 +146,11 @@ RFC-0068.
 | New: "It does not know this home" | gets nothing: no map, no size, no start | sees the true home faintly, if they switch it on |
 
 The choice stands where a mission chooses its map today. A test proves that nothing of the scene
-reaches the robot: ADR-0022's count of connections to the truth stays 0, and the same drive in a
-scene with another name gives the same map.
+reaches the robot: ADR-0022's count of connections to the truth stays 0, and a wall moved in the
+scene is moved in the robot's map.
 
-**The simulator is too kind,** so a second setting makes it worse: holes in the depth on blank
-walls, noise that grows with distance, slipping wheels. It is set from the real camera once there
-is a recording of it.
+**The simulator is too kind.** Holes in the depth on blank walls and noise like the real camera's
+are added once there is a recording of the real one. Before that we would invent them.
 
 ## 6. What a person sees
 
@@ -140,10 +164,9 @@ with a ring as wide as its doubt; "I am lost" in words.
 | The true home | faint lines under everything, with a switch |
 | The robot's map | grows over it as the time bar moves. A wall where there is none is marked, and so is a missing one |
 | Two paths | where it was, and where it believed it was; the gap between them is the error |
-| The moment it recognises a place | a mark on the time bar. Before and after can be flicked between |
+| The moment it recognises a place | a mark on the time bar |
 | What each view gave | the points of that moment on the map, and what they were matched to |
 | In front, in words | "It has seen 86 % of the home. Its walls are 3 cm off. It was once 21 cm wrong, for 8 seconds, before it recognised the hall." |
-| Two drives side by side | depth camera and lidar on the same route, or before and after a change |
 
 The numbers above are examples. **The map and the comparison are drawn only where the truth is
 known.** For a real home the page shows the robot's map, its doubt and its recognised places, and
@@ -151,8 +174,11 @@ says that there is no truth to compare with.
 
 The numbers are worked out by the Observatory from the recording and the scene: the share of the
 true walls shown, how far the drawn walls are from true ones, false walls, doors shut or walls
-opened by mistake, and the largest and the last error of the place. The robot's map is laid on the
-true one at its start only. It is never fitted, since that would hide its error.
+opened by mistake, and the largest and the last error of the place.
+The robot's map is laid on the true one at its start only. It is never fitted, since that would
+hide its error; a small error of the start's heading turns the whole map, so it is shown beside
+it. How far walls are off is never shown without how many are there: one good wall alone would
+look perfect.
 
 **Recorded:** the views as the module took them, its answers, the kept places and every "put
 right". So a drive can be played again through a newer module, and the two maps compared.
@@ -161,19 +187,39 @@ right". So a drive can be played again through a newer module, and the two maps 
 
 | Step | What | Done when | What the operator sees |
 | --- | --- | --- | --- |
-| **1. The core** | matching, the net, recognising, drawing; made-up rooms with the wheels' real faults | made-up homes pass: a round of four rooms closes, two alike rooms are never mixed up, a long hall says "not sure along it", a person walking by is no wall, a wrong jump is held | a page with the made-up homes and their maps |
-| **2. Is depth enough?** | recordings of three simulated homes, one with a hall 0.7 m wide; the same drives with depth only, 8 by 8 only, lidar only; the duck's old drives beside `mapd` | for depth alone: every room there, no doorway shut, no false opening. The 8 by 8 at least as good as `mapd` | **the answer in one picture: three maps over the true home** |
+| **0. The trial** | `maploc`'s core alone, with points from any sensor, keeping places while driving | it builds, its own tests still pass, and it plays a made-up home with 8 by 8, depth and lidar. Then the base is decided | which base, and why |
+| **1. The module** | the input, the settings, the process; made-up homes with the wheels' faults from the robot's profile | the bars below | the made-up homes and their maps |
+| **2. Is depth enough?** | three simulated homes recorded, one with a hall 0.7 m wide; the same drives with depth only and with the lidar only | for depth alone: every room there, no doorway shut, no false opening | **the answer in one picture: the maps over the true home** |
 | **3. The Observatory** | the map over the true home, the two paths, the moments, the numbers. A mockup first | the page's checks; its numbers equal the test's | the page |
-| **4. It drives by itself** | the plug for the navigator, turning round to look, "it does not know this home" in Mission Control | ten drives a home on its own map: at most 2 of 30 fewer arrive than on the true map, with no more touches | a mission in an unknown home, live |
-| **5. The next day** | saving, finding its place again, things that moved | placed anywhere in a known home it finds its place or says "lost", and is never sure of a wrong one | "I know this home" |
+| **4. It drives by itself** | four parts, below | below | a mission in an unknown home, live |
+| **5. The next day** | saving, finding its place again, things that moved | placed in a known home it finds its place in at least a share of tries fixed beforehand, says "lost" in the rest, and is never sure of a wrong one | "I know this home" |
 | **6. For real** | the OAK on the robot in a real room | a bar fixed with the operator, who is there | the first real map |
 
-Steps 1 to 3 move no robot, real or simulated, except to make the recordings. Bars that need a
-trial are fixed before the counted run. The truth is read by the tests and never by the module.
+**Bars of step 1.** Each has its other half, so that doing nothing does not pass:
 
-**Who:** the computer vision session builds steps 1, 2, 3 and 5. The robotics lab builds step 4,
-after its training goal, and the choice in Mission Control is built together. Step 6 is the
-operator's.
+- The largest error **on the way** is under a bar fixed after a trial, and the map is judged as it
+  was at each moment, not only at the end.
+- A round of four rooms closes within a set distance, **and** two alike rooms are never mixed up.
+- In a long hall it is unsure along it, **and** sure across it.
+- A wrong jump is held, **and** a right one is taken within a few views.
+- A person walking by does not become a wall, **and** a chair that stays does.
+
+**Step 4 in its parts:**
+
+1. The depth picture as an obstacle source (RFC-0068 section 8).
+2. The plug: corrections, `lost` as a state, and "where is this spot now?".
+3. Choosing where to go on a map that still grows. The camera robot has nothing for this yet.
+4. The choice in Mission Control.
+
+The tour passes when it ends by itself and every reachable room is on the map. Driving passes with
+three maps drawn in each of three homes and ten drives on each: of 90, at most 6 fewer arrive than
+on the true map, by the truth and not by the robot's belief, with no more touches. This changes
+how the robot drives, so it is compared before and after.
+
+**Who:** the computer vision session builds steps 0 to 3 and 5. The robotics lab builds step 4,
+after its training goal; its last part is built together. Step 6 is the operator's. Steps 0 to 3
+move no robot, except the simulated one for the recordings. The truth is read by the tests and
+never by the module.
 
 ## 8. What could go wrong
 
@@ -182,8 +228,8 @@ operator's.
 | Depth alone is not good enough | known after step 2, before a robot depends on it. The lidar is on hand |
 | A wrong recognition bends the whole map | the four conditions of section 4; a test made to provoke it |
 | The OAK measures blank walls badly | the worse simulator setting; the real answer is step 6 |
-| Too slow for the robot's computer | time is measured from step 1. The module can run on another machine, as `mapd` does for the simulated duck |
-| Ours is worse than `maploc` | section 3's way out |
+| Too slow for the robot's computer | time is measured from step 0 |
+| `maploc`'s core does not take to driving | known after step 0; then Python, on the same method |
 
 ## 9. What the experiment showed
 
@@ -196,10 +242,14 @@ home of four rooms, 8 by 6 m, 111 s of driving, three tries for each sensor.
 | Depth camera | 0.04 to 0.09 m | 0.45 to 0.64 m | the same |
 | 8 by 8 | 0.08 to 0.34 m | 0.75 to 0.99 m | the same |
 
-So depth alone can close the round, and **the way there is not good enough yet**: half a metre
-wrong is a missed door. The walls came out with gaps. The sums took a quarter of the driving time
-for the depth camera and about half for the lidar. The robot was made up, and so was its noise:
-this is a reason to go on, and no proof.
+So depth alone can close the round, and **the way there is not good enough**: half a metre wrong
+is a missed door. The likely reasons are in section 3; they were read in the code, not measured.
+The walls came out with gaps. The sums took a quarter of the driving time for the depth camera and
+about half for the lidar.
+
+The made-up wheels are also worse than the simulated robot's, which ended 32 searches a median of
+about 0.2 m off with no correction at all. So this is a reason to go on, and no proof. The
+experiment is not built on: the module starts from section 3.
 
 ## 10. Not covered
 
@@ -211,8 +261,9 @@ camera alone. A full 3D model. Drawing while carried by hand.
 1. How small may the recorded depth pictures be, and how few, before the map gets worse? Whole
    ones are 0.6 MB each.
 2. Is the OAK's depth on blank walls good enough? Only the real camera can say.
-3. Does the duck change to our module if it is better, or keep `mapd`? Later, with the robotics
-   lab.
+3. Does the duck change to our module, or keep `mapd`? Its simulated drives cannot say: its wheels
+   are almost the truth there, and in 159 of them `mapd`'s corrections helped no more often than
+   chance. Later, with the robotics lab.
 
 Sources: [maploc](https://github.com/pollen-robotics/microduck) (read in the local copy at
 094d4bb4), [RTAB-Map](https://arxiv.org/abs/2403.06341),

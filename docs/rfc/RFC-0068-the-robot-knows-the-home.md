@@ -97,8 +97,8 @@ the walls are easier and more exact, and the depth picture adds what stands lowe
 the lidar's plane, at 0.205 m.
 
 **A module of our own, on settled principles** (the operator's wish, 2026-12-31):
-[RFC-0069](RFC-0069-our-own-map-and-place.md). Known software (SLAM Toolbox, RTAB-Map) is what it
-is compared with, if the operator allows installing it.
+[RFC-0069](RFC-0069-our-own-map-and-place.md). It starts from the core of Pollen's `maploc`, the
+mapper the duck uses.
 
 **The simulator is no proof for a real home.** Glass, mirrors, black furniture and thick
 carpet are not in the simulator. The first real map is a drive of its own, with the operator
