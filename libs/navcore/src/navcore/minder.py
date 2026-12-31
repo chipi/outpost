@@ -49,6 +49,10 @@ class Minder:
         if got is None:
             return
         pose = self._pose_at(got["captured_at_ns"])
+        if pose is None and (not (held := self.nav.loc._odom) or got["captured_at_ns"] > held[-1][0]):
+            with self._lock:                # seen a moment before the odometry of its instant came: it waits for it, unless a newer one is there
+                self._view = self._view or got
+            return
         if pose is None:
             return              # no place for its instant: a wrong point is worse than a missing one the next view gives
         new, gone = self.near.take(pose, *([tuple(p[:2]) for p in got.get(k) or []] for k in ("points", "free", "low", "low_clear")), tuple((got.get("origin") or (0.0, 0.0))[:2]))
@@ -118,7 +122,7 @@ class Minder:
             return
         self.nav.move(Twist())
         self._again = True
-        if self.ground.shut(at):
+        if self.ground.shut(at, self.nav.ring_m):
             self.nav.record(event="floor_unseen", pose=pose, at=[round(v, 3) for v in at],
                             decision=decision("floor_unseen", "its camera has not seen the floor ahead: it stopped and plans another way", at=[round(v, 2) for v in at]))
 

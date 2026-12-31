@@ -9,7 +9,7 @@ import sys
 import types
 from pathlib import Path
 
-from navcore import minder
+from navcore import minder, recovery
 from navcore.grid import LETHAL_COST, CostGrid, plan
 from navcore.ground import CELL_M, LOOKS, Ground
 from navcore.navigator import Navigator
@@ -84,8 +84,8 @@ check("said once", g.shut(off) and not g.shut(off))
 check("and the place is one to stay away from", any(math.dist(p, off) < 0.05 for p in g.points()))
 g.take((-0.0, 0.0, math.pi), *view((0.0, 0.0, math.pi), None), 0.8)
 check("until the camera sees its floor", not g.points() and g.unseen([(0.0, 0.0), (-1.5, 0.0)]) is None, g.points())
-g.take((-3.0, 1.0, 0.0), [], [], 0.8)
-check("where the robot stands is floor", g.unseen([(-3.0, 1.0), (-2.95, 1.0)]) is None)
+g.take((-3.0, 1.02, 0.0), [], [], 0.8)
+check("where the robot's middle was is floor, and nothing beside it", g._known((-3.0, 1.02)) and not g._known((-3.0, 1.12)))
 
 # ---- the minder stops, and the plan goes round -------------------------------------------------------------------------------------
 sent, said = [], []
@@ -115,6 +115,15 @@ for _ in range(LOOKS):
 check("a hole in the camera's views is said once and planned again for", said.count("floor_missing") == 1 and m.plan_again(), said)
 
 other = types.SimpleNamespace(keepout=[(1.0, 2.0)], semantic=None, object_costs=False, sighted_costs=False, _own=None)
+other._no_floor = lambda: Navigator._no_floor(other)
+n = m.ground._floor.copy()
+m.sight({"captured_at_ns": 15, "points": [], "floor": [(3.0, 3.0)], "floor_missing": []})
+m.take()
+early = m.ground._floor == n
+nav.loc._odom.append((20, (0, 0, 0)))
+m.take()
+check("a view that came before the odometry of its instant waits for it and is not lost", early and m.ground._known((3.0, 3.0)))
+
 check("the planner's points of a robot that draws no map are what they were", Navigator.semantic_points(other) == [(1.0, 2.0)])
 other._own = m
 check("of one that does, the hole's with them", len(Navigator.semantic_points(other)) == 1 + len(m.ground.points()) > 1)
@@ -123,6 +132,29 @@ feet.take((0.0, 0.0, 0.0), [], [])
 feet.shut((0.2, 0.0))
 check("an unseen place at its feet holds the robot and does not shut it in; from farther off it is one to stay away from",
       feet.points((0.1, 0.0, 0.0), 0.15) == [] and len(feet.points((-0.2, 0.0, 0.0), 0.15)) == 1 and feet.unseen([(0.0, 0.0), (0.3, 0.0)]) is not None)
+
+side = Ground(0.11)
+seen_to_the_right = [(0.3 + 0.05 * i, -0.05 * j) for i in range(30) for j in range(12)]
+side.take((0.0, 0.0, 0.0), seen_to_the_right, [])
+y = 0.0
+for i in range(30):
+    if side.unseen([(0.5 + 0.03 * i, y), (0.53 + 0.03 * i, y + 0.03)]) is None:
+        y += 0.03
+    side.take((0.53 + 0.03 * i, y, 0.0), [], [])
+check("drifting sideways along the line where the seen floor ends, it does not make its own floor", y <= 0.15, y)
+fence = Ground(0.11)
+fence.take((0.0, 0.0, 0.0), seen_to_the_right, [])
+fence.shut((1.0, 0.3), 0.15)
+near = [p for p in fence.points() if math.dist(p, (1.0, 0.3)) <= 0.2]
+check("an unseen place is closed with the unseen ones round it, and no seen one", len(near) > 15 and not any(fence._known(p) for p in near), len(near))
+core = types.SimpleNamespace(drops=[], edges=[], suspects=types.SimpleNamespace(points=lambda: []), _own=m)
+core._no_floor = lambda: Navigator._no_floor(core)
+check("a recovery is told of the hole as of a drop", Navigator.hazards(core) == m.no_floor() and len(m.no_floor()) > 1)
+beside = types.SimpleNamespace(no_floor=lambda: [(0.0, 0.2)])
+core._own = beside
+haz = recovery.hazard((0.0, 0.0, 0.0), Navigator.hazards(core), [(0.0, -0.18)], drop_m=0.4, obstacle_m=0.4)
+check("a hole on its left and a wall nearer on its right: it turns from the hole", haz == ((0.0, 0.2), "drop") and recovery.turn_away((0.0, 0.0, 0.0), haz[0]) == -1.0, haz)
+check("and does not creep at a hole ahead", recovery.drop_ahead((0.0, 0.0, math.pi / 2), Navigator.hazards(core), within_m=0.4, cone_deg=40))
 
 # ---- a home's landing beside its stairwell -----------------------------------------------------------------------------------------
 REPO = Path(__file__).resolve().parents[3]

@@ -5,7 +5,8 @@ there is a floor: a stairwell is as empty as a corridor on it (2026-12-31, the f
     points(robot, ring_m)        what the planner keeps the robot's ring away from: every missing place, and the unseen ones it came up to
     unseen(way)                  the first place on a way, a few decimetres ahead, whose floor nobody saw
 
-A place is missing after LOOKS views in a row and floor again after LOOKS in a row, so one bad picture neither closes a way nor opens one. Where the robot has stood is floor. So is what lies round
+A place is missing after LOOKS views in a row and floor again after LOOKS in a row, so one bad picture neither closes a way nor opens one. Where the robot has stood is floor, the places its
+middle was over and none beside them: with its body or a margin round each, every step along unseen floor made more of it known. So is what lies round
 the place it was put down at: that is nearer than its camera measures, and whoever put it there saw it.
 
 A robot with nothing that sees the floor (a lidar alone) is not held to any of this, and nothing here keeps it from a stairwell."""
@@ -24,7 +25,8 @@ class Ground:
         self.given_m = 0.0              # how far round its first place the floor is taken as given: the camera's nearest, once a view says it
         self._at = (0.0, 0.0, 0.0)      # where this memory's own frame lies on the map: a moved frame moves this and no cell
         self._began: tuple | None = None
-        self._floor: set = set()
+        self._floor: set = set()        # seen by the camera
+        self._stood: set = set()        # under the robot's middle
         self._missing: dict = {}        # cell -> [looks in a row that say missing, looks in a row that say floor, whether it counts as missing]
         self._shut: set = set()         # unseen places the robot came up to; seen as floor, they open again
 
@@ -77,11 +79,11 @@ class Ground:
                     return p
         return None
 
-    def shut(self, p: tuple) -> bool:
-        """An unseen place on the way is one to stay away from until its floor is seen. False: it was one already."""
-        q = self._cell(p)
+    def shut(self, p: tuple, ring_m: float = 0.0) -> bool:
+        """An unseen place on the way, and the unseen ones within `ring_m` of it, are to stay away from until their floor is seen: one place alone is a fence with gaps. False: it was one already."""
+        q, r = self._cell(p), math.ceil(ring_m / CELL_M)
         had = q in self._shut
-        self._shut.add(q)
+        self._shut |= {q} | {c for dx in range(-r, r + 1) for dy in range(-r, r + 1) if math.hypot(dx, dy) * CELL_M <= ring_m and not self._known(self._place(c := (q[0] + dx, q[1] + dy)))}
         return not had
 
     def _known(self, p: tuple) -> bool:
@@ -90,14 +92,12 @@ class Ground:
             return True
         cx, cy = self._cell(p)
         r = round(NEXT_M / CELL_M)
-        return any((cx + dx, cy + dy) in self._floor for dx in range(-r, r + 1) for dy in range(-r, r + 1) if math.hypot(dx, dy) * CELL_M <= NEXT_M)
+        return (cx, cy) in self._stood or any((cx + dx, cy + dy) in self._floor for dx in range(-r, r + 1) for dy in range(-r, r + 1) if math.hypot(dx, dy) * CELL_M <= NEXT_M)
 
     def _stand(self, pose: tuple) -> None:
         if self._began is None:
             self._began = self._local(pose)
-        cx, cy = self._cell(pose)
-        r = math.ceil(self.body_m / CELL_M)
-        self._floor |= {(cx + dx, cy + dy) for dx in range(-r, r + 1) for dy in range(-r, r + 1) if math.hypot(dx, dy) * CELL_M <= self.body_m}
+        self._stood.add(self._cell(pose))
 
     def _local(self, p: tuple) -> tuple:
         c, s = math.cos(self._at[2]), math.sin(self._at[2])
