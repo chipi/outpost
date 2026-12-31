@@ -152,15 +152,22 @@ def parse_goal(raw) -> dict:
         raise bad(f"the goal has at most {LIMITS['limits']} limits", "too_many")
     if g["direction"] not in DIRECTIONS:
         raise bad(f"the goal's direction is one of {list(DIRECTIONS)}")
-    rule = _only(g.get("decision_rule", {}), {"runs_per_scene", "alpha", "candidates_per_set", "text"}, set(), "the decision rule")
+    rule = _only(g.get("decision_rule", {}), {"runs_per_scene", "alpha", "candidates_per_set", "text", "good_enough"}, set(), "the decision rule")
     alpha = rule.get("alpha", 0.05)
     if isinstance(alpha, bool) or not isinstance(alpha, (int, float)) or not 0 < alpha <= 0.5:
         raise bad("alpha is a number above 0 and at most 0.5")
+    enough = {}                 # only when given: a goal without it keeps the bytes, and so the sha256, it always had
+    if rule.get("good_enough") is not None:
+        e = _only(rule["good_enough"], {"at_most_fewer", "drives"}, {"at_most_fewer", "drives"}, "good_enough")
+        drives = _int(e["drives"], "good_enough: drives", 1, 1_000_000)
+        enough = {"good_enough": {"at_most_fewer": _int(e["at_most_fewer"], "good_enough: at_most_fewer", 0, drives), "drives": drives}}
+        if g["direction"] != "higher":
+            raise bad("good_enough compares passes, so the goal's direction is higher")
     return {"measure": _str(g["measure"], "the goal's measure", LIMITS["line"]), "direction": g["direction"],
             "limits": [_str(x, "a limit", LIMITS["line"]) for x in limits],
             "decision_rule": {"runs_per_scene": _int(rule.get("runs_per_scene", 3), "runs_per_scene", 1, 20), "alpha": alpha,
                               "candidates_per_set": _int(rule.get("candidates_per_set", 1), "candidates_per_set", 1, 10),
-                              "text": _str(rule.get("text"), "the decision rule's text", LIMITS["text"], False, True)}}
+                              "text": _str(rule.get("text"), "the decision rule's text", LIMITS["text"], False, True), **enough}}
 
 
 def parse_sets(raw) -> list:
@@ -613,7 +620,8 @@ def present(p: dict, pid: str, chain: dict) -> dict:
 
 def decisions(p: dict) -> list:
     """Section 4.2's rule on each `decide_on` set (runfile.decision, the comparison's own): every attempt scored there against what is used today, in the order they were read, the first
-    `candidates_per_set` of them. {set, attempt, verdict: better | worse | not_shown | None, words, p, level, up, down, level_scenes}. Each side's first score on the set counts: a set is
+    `candidates_per_set` of them. {set, attempt, verdict: better | worse | not_shown | None, words, p, level, up, down, level_scenes}. A goal with `decision_rule.good_enough` asks section
+    4.2a's question instead: the verdict is good_enough | not_good_enough | None, with `fewer`, `at_most_fewer` and `broken` (the limits not kept, in words). Each side's first score on the set counts: a set is
     spent once read. The counts do not say whether every run was judged and at full speed, so the words do. Whoever reads this, the operator concludes."""
     out = []
     if not p["goal"]:
@@ -629,6 +637,9 @@ def decisions(p: dict) -> list:
             if why:
                 out.append({**row, "words": f"No verdict: {why}."})
                 continue
+            if rule.get("good_enough"):
+                out.append({**row, **_good_enough(p, rule["good_enough"], a, base, sc)})
+                continue
             was = {x["scene"]: x["passes"] for x in base["by_scene"]}
             j = decision.judge([x["passes"] - was[x["scene"]] for x in sc["by_scene"]], rule["candidates_per_set"], rule["alpha"])
             what = {"better": "Better than what is used today", "worse": "Worse than what is used today", "not_shown": "No difference is shown, which is not the same as equal"}[j["verdict"]]
@@ -636,6 +647,49 @@ def decisions(p: dict) -> list:
             out.append({**row, **j, "words": f"{what}: {sc['passes']} of {of} against {base['passes']}; it did better in {j['up']} of {sc['scenes']} scenes, worse in {j['down']}. "
                         "These counts do not say whether every run was judged and played at full speed; the evaluation does."})
     return out
+
+
+def _falls(score: dict) -> int | None:
+    """How many of a score's drives ended in a fall; None when it does not list its drives."""
+    rows = score["by_scene"] or []
+    return sum(d["ended"] == "fall" for x in rows for d in x["drives"]) if rows and all("drives" in x for x in rows) else None
+
+
+def _good_enough(p: dict, rule: dict, a: dict, base: dict, sc: dict) -> dict:
+    """Section 4.2a for one attempt: at most `at_most_fewer` passes fewer than what is used today, and every limit the counts can show is kept: no more touches than today's on this set, and on each
+    `must_hold` set no pass lost and no touch. A limit that cannot be read yet leaves no verdict. The goal's limits in words are the operator's to read."""
+    out = {"fewer": None, "at_most_fewer": rule["at_most_fewer"], "broken": []}
+    of = sc["scenes"] * sc["runs_per_scene"]
+    if of < rule["drives"]:
+        return {**out, "words": f"No verdict: {rule['drives']} drives a side were agreed and {of} were played."}
+    broken = []
+    if sc["contacts"] > base["contacts"]:
+        broken.append(f"it touched something {sc['contacts']} times, today's {base['contacts']}")
+    fell, fell_today = _falls(sc), _falls(base)
+    if fell is not None and fell_today is not None and fell > fell_today:
+        broken.append(f"it fell {fell} times, today's {fell_today}")
+    for h in (s["name"] for s in p["sets"] if s["role"] == "must_hold"):
+        was, now = (next((x for x in scores if x["set"] == h), None) for scores in (p["baseline_scores"], a["scores"]))
+        if was is None or now is None:
+            return {**out, "words": f"No verdict: {h}, where what works must still work, is not scored for {'what is used today' if was is None else 'this attempt'}."}
+        if not same_commit(was["commit"], now["commit"]) or (was["scenes"], was["runs_per_scene"]) != (now["scenes"], now["runs_per_scene"]) or \
+                {x["scene"] for x in was["by_scene"] or ()} != {x["scene"] for x in now["by_scene"] or ()}:
+            return {**out, "words": f"No verdict: the two were not played alike on {h}, where what works must still work."}
+        if now["passes"] < was["passes"]:
+            broken.append(f"on {h}, which must keep working, it passed {now['passes']} against {was['passes']}")
+        if now["contacts"]:
+            broken.append(f"on {h}, which must keep working, it touched something {now['contacts']} times")
+        if _falls(now):
+            broken.append(f"on {h}, which must keep working, it fell {_falls(now)} times")
+    unsaid = " Falls are not counted here: a score does not list its drives." if fell is None or fell_today is None else ""
+    j = decision.good_enough(base["passes"], sc["passes"], rule["at_most_fewer"])
+    fewer = f"{j['fewer']} fewer" if j["fewer"] > 0 else "as many" if not j["fewer"] else f"{-j['fewer']} more"
+    ok = j["verdict"] == "good_enough" and not broken
+    words = f"{'Good enough' if ok else 'Not good enough'}: {sc['passes']} of {of} against {base['passes']}, {fewer}; at most {rule['at_most_fewer']} fewer was agreed."
+    if broken:
+        words += f" A limit was not kept: {'; '.join(broken)}. With counts this small that is no proof that it is less safe."
+    return {**out, "fewer": j["fewer"], "broken": broken, "verdict": "good_enough" if ok else "not_good_enough",
+            "words": words + unsaid + " These counts do not say whether every run was judged and played at full speed; the evaluation does."}
 
 
 def _no_decision(p: dict, rule: dict, base: dict | None, sc: dict, n: int) -> str | None:
