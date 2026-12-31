@@ -129,7 +129,7 @@ No more long rounds of single searches: 16 a side cannot tell 13 from 10.
 
 | It says | Drives | What was found | State |
 | --- | --- | --- | --- |
-| 15 s without getting closer | 22 | in 14 it was going down a longer way, taken because the short one closed, and was measured against the short one | a switched-off fix exists (`detour`); its test in these rooms is ready |
+| 15 s without getting closer | 22 | in 14 it was going down a longer way, taken because the short one closed, and was measured against the short one | `detour` was tested in these rooms and is not kept: 6 such endings became 4, arrivals went from 64 to 59 of 76, "no room to turn" from 6 to 12 |
 | no room to turn | 7 in the two last final rounds and ten recorded drives | one turn counted as two (3, perhaps 4); an obstacle that is not there (1); really too little room by its own map (1); not explained (1) | two fixed, see below |
 | stuck | 4 | 3 had stood for a look; 1 was really held by a pillar | fixed |
 

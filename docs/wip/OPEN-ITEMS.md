@@ -266,6 +266,17 @@ Not known: whether that caused the end; this room passed about half of its earli
 
 ## 4. Accepted, but we are not happy with it
 
+- **Pollen's settings list does not know our odometry keys (2026-12-31).** With our patch on, their
+  test `the_registry_covers_every_key_exactly` (robotd-params) fails on `odometry.scale_by_speed`
+  and `odometry.lateral_by_speed`; it did with the older patch too. Driving is not affected. To do
+  with the patch's next change, since a new patch means a rebuild and a check of the duck on each
+  machine.
+- **svc-1's nights of 2026-12-27 to 31 were red for one cause:** its robotd had the older odometry
+  patch, so it dropped the whole `[odometry]` table and read 10 % long. Mended there on 2026-12-31
+  (`make test-core-path ROBOT=duck ENV=pollen`: 106 PASS, the value 0.998), and `outpost-host check`
+  now fails an older patch. Still open from the same nights: the control loop under 45 Hz (2026-12-26
+  and 30) and one unpaired tick (31); neither came back in the check of the 31st.
+
 - A navigator outlived its run (seen once in 12 goal-item runs through the host service, at a load
   peak of 18; the coordinator's reading of the code, not proven on that run). Reproduced without a
   simulator (`libs/runner/tests/test_referee_orphan.py`): the host stops a referee with SIGTERM, a

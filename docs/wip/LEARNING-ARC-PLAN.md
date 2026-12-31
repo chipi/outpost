@@ -751,7 +751,7 @@ own turns on the spot (`pivot` on), `lateral` and `floor` off.
 - **The four "15 s without getting closer" are not the driver's.** The duck walked 2.6 to 3.4 m in
   its last 25 s and ended 0.2 to 1.3 m from where it began them: the route changed under it. Two
   drives of the rules ended the same way (2.3 and 3.1 m walked). That is the navigator's; `detour`
-  is being compared for it.
+  was compared for it and is not kept (below).
 - **The two that marched on the spot are the driver's.** The navigator asked for 0.30 m/s from
   standing, the model made it 0.05 to 0.11, and the duck does not walk under 0.2. Such stretches
   of 0.5 s or longer add up to 122 s, in 61 of all 104 drives of the model, and to none in the
@@ -764,6 +764,27 @@ held it back because it latched: the model went on from the lifted speed and cou
 stop. That is reproduced by a test and mended (87f94189). The old model with and without it, 188
 drives, is queued behind the `detour` comparison; the rule was written before any drive. If it
 does its work and harms nothing, the next training has the same lift inside it, as its one change.
+
+**`detour` in the rooms where that ending is common, 2026-12-31: not kept, and closed.** 76 drives a
+side, all 152 sound, the rule written before any drive
+(`~/.cache/robotics-lab-rounds/detour-hard/RULE.md`). Two of its conditions fail:
+
+| | arrived | 15 s without getting closer | no room to turn | held by the safety stop |
+| --- | --- | --- | --- | --- |
+| off | 64 of 76 | 6 | 6 (one after a touch) | 0 |
+| `detour` | 59 of 76 | 4 (at most 3 asked) | 12 | 1 |
+
+It is the second comparison with this outcome: on 2026-12-28 "no room to turn" went from 2 to 8. The
+duck that is given more time mostly ends it beside a box or a chair, with no room to turn, so the
+longer patience does not lead to the goal. Whether it causes the extra refusals is not shown. The
+table of 2026-12-28 already said so and was not weighed when this one was queued. It is not run
+again. The camera robot keeps `detour`: it may back out, and the duck cannot walk backwards.
+
+"No room to turn" is then the duck's most common ending in these rooms, 18 of the 29 drives that
+failed. What is known of it, and what is not: a sidestep of 5 cm would have made room in 20 of 21
+such places in November, by the truth; the walker does sidestep from standing at 0.3 m/s; nothing
+in the navigator uses it. Before it is built, the saved drives must say what comes after the step
+([the findings](LEARNING-ARC-FINDINGS.md), "and then what"). It is not part of B.
 
 **Where the time goes (read after B0, no test).** The rules' 47 arrivals in the rooms that count took
 50.9 s on average: 10.3 s before the first plan, 12.2 s stopped to look at floor not seen yet (3.7
@@ -802,8 +823,8 @@ with every training).** Computer vision's session owns the pages.
 
 | # | Missing | Why it matters | State |
 | --- | --- | --- | --- |
-| 1 | Why a drive failed, counted by kind ("15 s without getting closer", "marched on the spot") | it is what the next change is chosen from; today it is in this file only | the codes are built (`runfile.ending`); the page: Computer vision, mockup first |
-| 2 | From a room on the page to its drives in the Observatory | a red room says that, not why | Computer vision, mockup first; B0's drives are not in the operator's Observatory yet |
+| 1 | Why a drive failed, counted by kind ("15 s without getting closer", "marched on the spot") | it is what the next change is chosen from; today it is in this file only | built, 2026-12-31: `runfile.ending` and the page's "Why it did not get there" |
+| 2 | From a room on the page to its drives in the Observatory | a red room says that, not why | built, 2026-12-31: each room draws its drives' paths and opens each in the Observatory. 142 of B0's 162 are there; the other 20 are of ch14 and ch15, whose rooms exist there with other contents |
 | 3 | A second measure beside goals reached (time, walking time) | by goals reached there is hardly anything left to win (B0) | open |
 | 4 | A command that enters a comparison's results in a project | B0's were entered by a script of its own, which can go wrong unseen | built: `outpost-runner project scores` |
 | 5 | "About as good as" as a verdict | B's goal is that; the page can say better, worse or not shown | open |
