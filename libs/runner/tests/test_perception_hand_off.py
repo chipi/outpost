@@ -226,10 +226,10 @@ try:
     got, none = r.call("runner.picture", {"sha256": shown["sha256"]}), r.call("runner.picture", {"sha256": "0" * 64})
     check("the referee gives the small picture a sighting names, from the process itself; one it does not hold is null; the navigator was asked for neither (ADR-0022)",
           hashlib.sha256(base64.b64decode(got.get("png") or "")).hexdigest() == shown["sha256"] and none == {"sha256": "0" * 64, "png": None} and "runner.picture" not in asked, (shown, str(got)[:200], none))
-    check("no model for the live picture: the referee says off, and asks nobody", r.call("runner.look", {}) == {"status": "off", "boxes": []})
+    check("nothing for the live picture: the referee says off, and asks nobody", r.call("runner.look", {}) == {"status": "off", "boxes": []})
     r.perception = {**r.perception, "look": True}
     said = r.call("runner.look", {"names": ["mug"]})
-    check("a process with no model for it names nothing, and marks what stands there from the distance picture", said.get("status") == "no_model" and said.get("boxes") == [] and "standing" in said, said)
+    check("the process says what it sees with the robot's own model, and marks what stands there from the distance picture", said.get("status") in ("starting", "answer", "unavailable") and said.get("model") and "standing" in said, said)
     said = r.call("runner.look", {"names": "mug"})
     check("a process that refuses: the reason, not a crash", said.get("error", {}).get("code") == "look_unreadable", said)
     heard = []

@@ -1199,7 +1199,9 @@ libs/sensor's CONTRACT.md), so a camera's own recognition needs nothing of its o
   names nothing itself, and only while the panel is open, the switch is on and the page is in view.
   It takes seconds to answer, so its boxes are kept on their things from picture to picture in the
   page (`web/follow.js`): one that is not found again is taken off, and all of them 12 s after the
-  picture they are of.
+  picture they are of. It is the model the robot's own missions ask. During a mission the boxes are
+  the mission's own answers, so they name what it looks for and cost nothing more. With none, it is
+  asked when the view changes, within what the installation allows for a day.
 - **Unknown.** What is small and stands on the floor is marked from the distance picture alone,
   with no model: dashed and orange, "What is this?" at a click, remembered under the name a person
   types. One at a remembered place has that thing's name, in green, and so has what the AI names
@@ -1211,10 +1213,9 @@ libs/sensor's CONTRACT.md), so a camera's own recognition needs nothing of its o
   five of them, each with its piece of that picture, and can still be remembered. The list is the
   page's own: closing the page or "Clear" empties it.
 - **Not built:** remembering a thing from a camera's own recognition (its boxes carry no place
-  yet). No robot's profile names a model for the live picture yet. With one named in a copy of the
-  profile it ran in the simulator (2026-12-31); with the page open and every offer clicked, a
-  search of four minutes in each of two homes had 5 and 6 of the 8 things remembered, all within
-  0.17 m of where they stand. Nothing has run on a real camera.
+  yet). In the simulator (2026-12-31), with a model other than the robot's own and the page open
+  and every offer clicked, a search of four minutes in each of two homes had 5 and 6 of the 8
+  things remembered, all within 0.17 m of where they stand. Nothing has run on a real camera.
 
 ## The simulated duck and the navigator API
 

@@ -1561,8 +1561,15 @@ the perception process may ask a second model, one that costs nothing, what it s
 (`runner.look`, libs/runner/CONTRACT.md): at most once every 5 s, one ask at a time, and none when
 nobody calls. With one model for both, the look gives way while a goal asks: measured 2026-12-30,
 a goal's ask took 2.5 s with a look in flight and 1.6 s without. It is apart from the goal's asks:
-not recorded, not scored, not remembered, and not given to the navigator. A profile names the
-model (`look_model`, `look_coords`); none does yet.
+not recorded, not scored, not remembered, and not given to the navigator.
+
+**Amended 2026-12-31 (the operator): the live look has no model of its own.** It uses the one the
+robot's profile names for its goals, and asks their question. While a goal asks, the picture shows
+the goal's own latest answer and nothing more is asked. With no goal it asks when the view is
+another than the one it has an answer for, at most once every 5 s, and only while somebody watches.
+That model may cost money: each robot's live picture may spend `gateway.look_usd_per_day` of the
+installation in a day (0.5 dollars unless it says otherwise), kept in the camera process's state
+folder. The profile's `look_model` and `look_coords` are gone; no profile had them.
 
 **Amended 2026-12-30: a second holder, the simulated camera's reader.** The host service starts
 `outpost-sensor serve --device simcamera` on the image socket of a simulated robot whose depth

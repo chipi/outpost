@@ -188,24 +188,24 @@ try:
     q, st = start("wide", profile_path=tmp / "wide.json")
     out = q.communicate(timeout=20)[0]
     check("a camera whose longest side is over the model's limit fails once, at start, not as a refusal on every call", q.returncode == 2 and "1280" in out and "limit" in out, out[:300])
-    q, st = start("look-none")
-    c = Seam(address(st, q)["control"])
-    check("a process with no model for the live picture marks what stands there, and names nothing", addr["look"] is True and c("look")["result"]["status"] == "no_model")
+    q, st = start("look")
+    c = Seam((said := address(st, q))["control"])
+    first = c("look", names=["mug"])["result"]
+    end = time.monotonic() + 20
+    while not (st / "look-spent.json").exists() and time.monotonic() < end:
+        time.sleep(0.1)
+    spent = json.loads((st / "look-spent.json").read_text())["usd"] if (st / "look-spent.json").exists() else None
+    c("controller.acquire")
+    c("record.start", max_s=5.0, max_usd=1.0)
+    during = c("look")["result"]
+    while during["status"] != "answer" and time.monotonic() < end:
+        time.sleep(0.1)
+        during = c("look")["result"]
+    c("record.stop")
+    check("the live look asks the robot's own model, marks what stands there beside it, and keeps what it cost", said["look"] is True and first["model"] == "robot-er2" and "standing" in first and spent, (first, spent))
+    check("... and shows the goal's own answer while a goal asks, at no cost of its own", during["status"] == "answer" and json.loads((st / "look-spent.json").read_text())["usd"] == spent, during)
     c.close()
     q.terminate()
-    for model, gives_way in (("robot-er2", True), ("robot-vlm", False)):
-        q, st = start(f"look-{model}", gateway={"--gateway-base": provider.url, "--model": "robot-er2", "--coords": "yx1000", "--look-model": model, "--look-coords": "yx1000"})
-        c = Seam((said := address(st, q))["control"])
-        first = c("look", names=["mug"])["result"]
-        c("controller.acquire")
-        c("record.start", max_s=5.0, max_usd=1.0)
-        during = c("look")["result"]
-        c("record.stop")
-        after = c("look")["result"]
-        check(f"the live look with {'the goal' if gives_way else 'another'} model: asked with no goal, {'gives way during one' if gives_way else 'not in its way during one'}, and is back after it",
-              said["look"] is True and first["status"] in ("starting", "answer", "unavailable") and (during.get("reason") == "goal_asking") == gives_way and after.get("reason") != "goal_asking", (first, during, after))
-        c.close()
-        q.terminate()
     q, st = start("old")
     face.contract = 1
     q2, st2 = start("old2", ready_s=0.5)
