@@ -1473,7 +1473,20 @@ class Workshop:
             raise ApiError(500, "projects_unreadable", str(e)) from None
         for p in out["projects"]:
             p["picture"] = self._robot_picture_url(p["robot"])
-        return out
+        return {**out, "score_drives": True}        # a score may carry each drive (projects.parse_drives); `outpost-runner project scores` asks before it sends them
+
+    def project_drives(self, pid: str, set_name: str, scene: str) -> dict:
+        """GET /api/v1/projects/{id}/drives?set=&scene=: the drives behind one room's counts, by run: `{path, href}` of the Observatory's page, or null for one this Observatory does not have. Asked
+        for the room a person opened, never for a whole set."""
+        p = self.project(pid)
+        runs = [d["run"] for s in (*p.get("baseline_scores", ()), *(s for a in p.get("attempts", ()) for s in a["scores"])) if s["set"] == set_name
+                for x in s["by_scene"] or () if x["scene"] == scene for d in x.get("drives", ())]
+        if self.observatory is None:
+            return {"set": set_name, "scene": scene, "runs": {}, "why": "no Observatory is named in the installation file"}
+        here = set()
+        for robot, filed in sorted({tuple(keys.split_key(r)[:2]) for r in runs}):
+            here |= {r.get("key") for r in self._observed("runs?" + urllib.parse.urlencode({"robot": robot, "scene": filed}), list) if isinstance(r, dict)}
+        return {"set": set_name, "scene": scene, "runs": {r: {"path": self._run_path(r), "href": self._run_href(r)} if r in here else None for r in runs}, "why": None}
 
     def _robot_picture_url(self, robot: str | None) -> str | None:
         return f"api/v1/robots/{urllib.parse.quote(robot, safe='')}/picture" if robot in self.robot_pictures else None

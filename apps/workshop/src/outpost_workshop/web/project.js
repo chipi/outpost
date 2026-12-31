@@ -65,7 +65,7 @@ function kept(id, title, hint, body, status = null) {
 }
 
 // what is chosen in front, kept in the address: the set, who drives, who it is compared with, the room
-const CHOICE = ['set', 'who', 'cmp', 'room'];
+const CHOICE = ['set', 'who', 'cmp', 'room', 'why'];
 const choice = Object.fromEntries(CHOICE.map((k) => [k, new URLSearchParams(location.search).get(k) ?? '']));
 function change(what) {
   Object.assign(choice, what);

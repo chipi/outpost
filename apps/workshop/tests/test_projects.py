@@ -340,6 +340,48 @@ class Store(StoreCase):
             with self.assertRaises(pr.ProjectError):
                 self.store.write(pid, "record_scores", score(**three, by_scene=rows), "operator")
 
+    def told(self, *marks, paths=True):
+        """Rows of two drives each: r reached, n no closer, t touched."""
+        rows = []
+        for i, m in enumerate(marks):
+            ds = [{"run": f"duck/ch26-s{i}/run-20261231-03000{k}", "passed": c == "r", "ended": {"r": "reached", "n": "no_closer", "t": "touch"}[c], "contacts": int(c == "t"), **({"path": [[0, 0], [1.25, -0.5]]} if paths else {})} for k, c in enumerate(m)]
+            rows.append({"scene": f"ch26-s{i}", "passes": m.count("r"), "contacts": m.count("t"), "drives": ds})
+        return {"set": "v2", "scenes": len(rows), "runs_per_scene": 2, "passes": sum(r["passes"] for r in rows), "contacts": sum(r["contacts"] for r in rows), "by_scene": rows}
+
+    def test_a_score_may_carry_its_drives_and_they_must_add_up(self):
+        pid = self.new()
+        self.store.write(pid, "add_attempt", attempt(), "operator")
+        good = self.told("rn", "tr")
+        p = self.store.write(pid, "record_scores", score(**good), "agent")
+        self.assertEqual(p["attempts"][0]["scores"][0]["by_scene"], good["by_scene"])
+        def but(**over):
+            s = self.told("rn", "tr")
+            s["by_scene"][0]["drives"][0].update(over)
+            return s
+        one = self.told("rn", "tr"); one["by_scene"][0]["drives"].pop()
+        half = self.told("rn", "tr"); del half["by_scene"][1]["drives"]
+        twice = self.told("rn", "tr"); twice["by_scene"][1]["drives"][0]["run"] = twice["by_scene"][0]["drives"][0]["run"]
+        for wrong in (one, half, twice, but(passed=False), but(contacts=1), but(run="no key"), but(run=7), but(ended="It stopped"), but(passed="yes"), but(path=[[0, 0]]), but(path=[[0, 0]] * 41), but(path=[[0, "x"], [1, 1]]), but(more=1)):
+            with self.assertRaises(pr.ProjectError) as e:
+                self.store.write(pid, "record_scores", score(**wrong), "agent")
+            self.assertEqual(e.exception.status, 400)
+        self.store.write(pid, "record_scores", score(**{**but(ended="a_new_one"), "source": {"type": "lab_run", "id": "later"}}), "agent")      # a code this version has no words for is kept
+
+    def test_a_score_told_again_with_its_drives_stays_one_score(self):
+        pid = self.new()
+        self.store.write(pid, "add_attempt", attempt(), "operator")
+        full, bare = self.told("rn", "tr"), self.told("rn", "tr")
+        for r in bare["by_scene"]:
+            del r["drives"]
+        first = self.store.write(pid, "record_scores", score(**bare), "agent")["attempts"][0]["scores"][0]
+        p = self.store.write(pid, "record_scores", score(**full, commit=BASE[:12]), "agent")
+        got = p["attempts"][0]["scores"]
+        self.assertEqual((len(got), got[0]["at"], got[0]["commit"], got[0]["by_scene"], p["events"] if isinstance(p["events"], int) else len(p["events"])), (1, first["at"], BASE, full["by_scene"], 4))
+        n = 1
+        for other in (full, {**full, "source": {"type": "lab_run", "id": "another"}}, {**full, "commit": OTHER}, self.told("nr", "rt"), self.told("rr", "tn")):      # told in full already, or not the same score
+            n += 1
+            self.assertEqual(len(self.store.write(pid, "record_scores", score(**other), "agent")["attempts"][0]["scores"]), n)
+
     def decided(self, was=0, got=3, scenes=12, lock=True, candidates=1, runs=3, **over):
         """A project whose set decides: what is used today passes `was` of each scene's runs, the attempt `got`."""
         def each(k):
@@ -526,6 +568,25 @@ class Http(unittest.TestCase):
         self.assertEqual((row["goal_measure"], row["picture"]), (first["goal"]["measure"], None))
         self.server.workshop.robot_pictures = {row["robot"]: self.root / "robot.png"}
         self.assertEqual(self.send("GET", "/projects")[1]["projects"][0]["picture"], f"api/v1/robots/{row['robot']}/picture")
+
+    def test_the_drives_of_a_room_say_which_the_observatory_has(self):
+        pid = self.post("/projects", make())[1]["id"]
+        run = "duck/ch26-s1/run-20261231-03000"
+        by = [{"scene": "chairs-1", "passes": 1, "contacts": 0, "drives": [{"run": run + "0", "passed": True, "ended": "reached", "contacts": 0}, {"run": run + "1", "passed": False, "ended": "no_closer", "contacts": 0}]}]
+        self.assertEqual(self.post(f"/projects/{pid}/scores", score("baseline", passes=1, scenes=1, runs_per_scene=2, contacts=0, by_scene=by))[0], 200)
+        self.assertIs(self.send("GET", "/projects")[1]["score_drives"], True)
+        s, got, _ = self.send("GET", f"/projects/{pid}/drives?set=v2&scene=chairs-1")
+        self.assertEqual((s, got["runs"]), (200, {}))
+        self.assertIn("no Observatory", got["why"])
+        w, asked = self.server.workshop, []
+        w.observatory = "http://observatory.test"
+        w._observed = lambda path, shape: asked.append(path) or [{"key": run + "0"}, {"key": "duck/ch26-s1/run-20260101-000000"}]
+        got = self.send("GET", f"/projects/{pid}/drives?set=v2&scene=chairs-1")[1]
+        self.assertEqual((asked, sorted(got["runs"])), (["runs?robot=duck&scene=ch26-s1"], [run + "0", run + "1"]))
+        self.assertTrue(got["runs"][run + "0"]["href"].startswith("http://observatory.test/web/three/#scene=ch26-s1&run=duck%2Fch26-s1"))
+        self.assertIsNone(got["runs"][run + "1"])
+        self.assertEqual(self.send("GET", f"/projects/{pid}/drives?set=v2&scene=none")[1]["runs"], {})
+        self.assertEqual(self.send("GET", "/projects/no-such-2026-01-01/drives?set=v2&scene=x")[0], 404)
 
     def test_every_write_route(self):
         pid = self.post("/projects", make())[1]["id"]
