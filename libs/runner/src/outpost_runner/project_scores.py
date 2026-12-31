@@ -153,8 +153,9 @@ def bare(s: dict) -> tuple:
     return s["passes"], s["scenes"], s["runs_per_scene"], s["contacts"], s["commit"][:12], sorted((b["scene"], b["passes"], b["contacts"]) for b in s.get("by_scene") or [])
 
 
-def send(base: str, pid: str, s: dict, rooms: list = ()) -> str:
-    """Write the score. A Workshop that does not say it keeps each drive (`score_drives`) gets the rooms' totals alone."""
+def send(base: str, pid: str, s: dict, rooms: list = (), title: str | None = None) -> str:
+    """Write the score, and the set's name in plain words when `title` is given. A Workshop that does not say it keeps each drive (`score_drives`) gets the rooms' totals alone, and one that
+    knows no titles gets none: the answer says so."""
     api = base.rstrip("/") + "/api/v1/projects"
     keeps = bool(ask(api).get("score_drives"))
     at = api + "/" + urllib.parse.quote(pid, safe="")
@@ -165,13 +166,21 @@ def send(base: str, pid: str, s: dict, rooms: list = ()) -> str:
     twin = next((x for x in rows_of(project, s["target"]) if x["set"] == s["set"] and x["source"] != s["source"] and not has_drives(x) and bare(x) == bare(s)), None)
     if twin:        # a second score would stand beside the first, and the first is the one that counts
         raise Refused(f"{s['target']} has this very score on {s['set']} from {twin['source']['id']}, without its drives: give --source {twin['source']['id']} if these are its drives")
-    if keeps and rooms and (new := rooms_to_send(project, s["set"], list(rooms))):
-        ask(at + "/rooms", {"set": s["set"], "rooms": new})
+    new = rooms_to_send(project, s["set"], list(rooms)) if keeps and rooms else []
+    there = next((x for x in project.get("sets") or [] if x["name"] == s["set"]), {})
+    untitled = title and "title" not in there
+    titled = {"title": title} if title and not untitled and there["title"] != title else {}
+    if titled and not new:                          # a title goes with the drawings: those there are sent back as they are
+        new = project.get("rooms", {}).get(s["set"]) or []
+        untitled = not new
+    if new:
+        ask(at + "/rooms", {"set": s["set"], "rooms": new, **titled})
     body = s if keeps else {**s, "by_scene": [{k: v for k, v in b.items() if k != "drives"} for b in s["by_scene"]]}
     after = [x for x in rows_of(ask(at + "/scores", body), s["target"]) if x["set"] == s["set"] and x["source"] == s["source"]]
     if len(after) != 1 or (after[0]["passes"], after[0]["contacts"]) != (s["passes"], s["contacts"]):
         raise Refused("the Workshop answered, but the project does not show this score: look at its page")
-    return "entered" + ("" if keeps else "; this Workshop keeps no single drives yet, so how each one ended and where it went was not sent")
+    return "entered" + ("" if keeps else "; this Workshop keeps no single drives yet, so how each one ended and where it went was not sent") + \
+        ("; the set's title was not sent: this Workshop keeps none, or the set has no rooms drawn" if untitled else "")
 
 
 def main(argv=None) -> int:
@@ -180,6 +189,7 @@ def main(argv=None) -> int:
     ap.add_argument("--project", required=True, help="the project's id, as in its page's address")
     ap.add_argument("--target", required=True, help="baseline, or the attempt (a1, a2, ...)")
     ap.add_argument("--set", required=True, dest="set_name", help="the test set's name in the project")
+    ap.add_argument("--set-title", metavar="WORDS", help="the set's name in plain words, for the project's page (at most 64 letters)")
     ap.add_argument("--source", required=True, help="a name for this comparison: the score's reference")
     ap.add_argument("--only", action="append", default=[], metavar="N", help="only this challenge's drives (may be repeated)")
     ap.add_argument("--family", action="append", default=[], metavar="N=NAME", help="name challenge N's rooms NAME-s<seed>, as the project's drawings do (may be repeated)")
@@ -190,13 +200,15 @@ def main(argv=None) -> int:
     try:
         if any("=" not in f for f in a.family):
             raise Refused("--family is N=NAME, like 26=chair_cluster")
+        if a.set_title is not None and not 1 <= len(a.set_title.strip()) <= 64:
+            raise Refused("--set-title is 1 to 64 letters")
         got = [r for r in drives(a.runs) if not a.only or str(r.get("challenge")) in a.only]
         if not got:
             raise Refused("no drive of those challenges there")
         families = dict(f.split("=", 1) for f in a.family)
         s, rooms = score(got, a.target, a.set_name, a.source, families), rooms_of(got, families)
         print(json.dumps(s, indent=1) if a.json else said(s))
-        print(send(a.url, a.project, s, rooms) if a.send else "nothing sent (--send writes it)", file=sys.stderr)
+        print(send(a.url, a.project, s, rooms, a.set_title and a.set_title.strip()) if a.send else "nothing sent (--send writes it)", file=sys.stderr)
     except Refused as e:
         print(f"refused: {e}", file=sys.stderr)
         return 2

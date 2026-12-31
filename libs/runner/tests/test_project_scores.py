@@ -197,7 +197,18 @@ with tempfile.TemporaryDirectory() as d:
     Shop.got.clear()
     code, out, err = run(str(Path(d) / "a"), *[x if x != "r1" else "r2" for x in args])
     check("rooms that are drawn so already are not sent again", code == 0 and [p.rsplit("/", 1)[1] for p, _, _ in Shop.got] == ["scores"], (code, err, Shop.got))
+    named = ["--set-title", "34 new rooms"]
+    for i, (sets, words, sent) in enumerate((([{"name": "main", "title": None}], "entered", {"title": "34 new rooms"}), ([{"name": "main", "title": "34 new rooms"}], "entered", None),
+                                             ([{"name": "main"}], "title was not sent", None))):
+        Shop.got.clear()
+        Shop.project["sets"] = sets
+        code, out, err = run(str(Path(d) / "a"), *[x if x != "r1" else f"t{i}" for x in args], *named)
+        first = Shop.got[0] if Shop.got else ("", "", {})
+        check(f"a set's plain name goes with the drawings that are there, once, and never to a Workshop that keeps none ({i})",
+              code == 0 and words in err and ("not sent" in err) == (i == 2) and (first[2] == {"set": "main", "rooms": Shop.project["rooms"]["main"], **sent} if sent else len(Shop.got) == 1), (code, err, Shop.got))
     Shop.got.clear()
+    code, out, err = run(str(Path(d) / "a"), *[x if x != "r1" else "t9" for x in args], "--set-title", "x" * 65)
+    check("a title that is too long is refused before anything is written", code == 2 and "64" in err and Shop.got == [], (code, err))
     code, out, err = run(str(Path(d) / "c"), *[x if x != "r1" else "r3" for x in args])
     check("a drawing that paths lie on is never moved: nothing is written", code == 2 and "other drives' paths lie on it" in err and Shop.got == [], (code, err, Shop.got))
 web.shutdown()
