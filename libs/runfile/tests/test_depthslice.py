@@ -59,6 +59,24 @@ class DepthSlice(unittest.TestCase):
     def test_no_return_is_no_point(self):
         self.assertEqual(depthslice.points([0] * (K["width"] * K["height"]), K["width"], K["height"], K, MOUNT), [])
 
+    def low(self, mount=MOUNT, **k):
+        return depthslice.low(picture(mount, **k), K["width"], K["height"], K, mount, 1.8)
+
+    def test_a_low_thing_is_found_and_the_floor_beside_it_is_clear(self):
+        things, clear = self.low(box=(1.2, -0.2, 0.2, 0.07))
+        self.assertTrue(things and all(abs(x - 1.2) < 0.01 and abs(y) <= 0.21 for x, y in things), things)
+        self.assertEqual(len(things) + len(clear), depthslice.COLUMNS)
+        self.assertTrue(all(math.hypot(x, y) > 1.5 for x, y in clear), clear)
+
+    def test_a_bare_floor_a_little_tilted_has_nothing_low_on_it(self):
+        for off in (-0.5, 0.5):
+            with self.subTest(off=off):
+                values = picture({**MOUNT, "pitch_deg": MOUNT["pitch_deg"] + off})
+                self.assertEqual(depthslice.low(values, K["width"], K["height"], K, MOUNT, 1.8)[0], [])
+
+    def test_a_wall_farther_than_the_reach_is_not_a_low_thing(self):
+        self.assertEqual(self.low()[0], [])
+
 
 if __name__ == "__main__":
     unittest.main()

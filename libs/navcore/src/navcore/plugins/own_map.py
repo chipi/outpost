@@ -36,6 +36,10 @@ class OwnMap(DeadReckoning):
         self.live_map = True             # it draws a map as it goes: the core's LiveMap plans on `grid`
         self.grid = self._grid           # the instance's, not DeadReckoning's None: the navigator reads `live_map` first
         self.place = None                # a robot that does not know the home is not placed on one; the mapper's frame begins where it stood
+        self.draws_own = True            # the navigator minds what goes with it (navcore.minder)
+        rest = profile.get("localisation.rest") if profile is not None else None
+        self.rest = (float(rest["every_s"]), float(rest["hold_s"])) if rest else None      # a gyro learns its drift only while the robot stands: how often, and how long
+        self.ended = False               # the process will give no pose again: waiting or looking round cannot help
         self.lost = False                # True from the process's `lost` (or no answer from it) until a fix is taken
         self.lost_why: str | None = None
         self.map_counter = None          # the process's count of times the whole map was put right
@@ -51,10 +55,12 @@ class OwnMap(DeadReckoning):
             kind, pose, t_ns = state.get("state"), state.get("pose"), state.get("t_ns")
             events = st.get("events") or {}
         except Exception as exc:                                    # noqa: BLE001 - the navigator must not stop for a mapping process that is gone
+            self.ended = True
             self._lose(record, f"the mapping socket gave no status: {type(exc).__name__}: {exc}")
             return False
         self.seen = {"lost": state.get("why") if kind == "lost" else None, "loops": events.get("recognised"), "relocalizations": events.get("found"),
                      "put_right": events.get("put_right"), "map": st.get("map")}
+        self.ended = bool((st.get("mapper") or {}).get("ended"))
         if kind == "lost":
             self._lose(record, state.get("why") or "the mapping process says it is lost")
             return False
