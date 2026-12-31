@@ -844,11 +844,11 @@ and the paths are right against the records. What it does not do yet:
 | --- | --- | --- |
 | 7 | No answer at the top: it says 47 and 45 of 51, not whether 45 is good enough by the goal's own rule, which is written lower on the same page | the first question is left to the reader |
 | 8 | The easy rooms have the role "must keep working", and M2a lost two of 30 there. That is seen only after choosing that set by hand | a broken limit is hidden behind a good main count |
-| 9 | "Used today did better" is said of a room for one drive's difference: 2 against 1 and 3 against 2 of three, 1 against 0 of one | chance reads as a finding; the decision rule itself would say "not shown" |
-| 10 | In a comparison a room where both arrive once in three is green with a tick, "the same" | the hardest room looks solved |
+| 9 | "Used today did better" is said of a room for one drive's difference: 2 against 1 and 3 against 2 of three, 1 against 0 of one | chance reads as a finding; the decision rule itself would say "not shown". Built 2026-12-31: from two drives apart; one apart "may be luck" |
+| 10 | In a comparison a room where both arrive once in three is green with a tick, "the same" | the hardest room looks solved. Built 2026-12-31: a tick only where both always got there |
 | 11 | Nothing says what to try next, though the reasons are counted beside it | that is what they are counted for: which are the driver's own, and which the rules have too |
-| 12 | Sets are called `duck-b-main` and `duck-avoidance-hold` | a person needs "harder rooms" and "easy rooms" |
-| 13 | B's main set has the role that "proves nothing", while B is concluded on it | ours to put right before the goal is locked: B needs a set that decides, and the page a verdict of the kind "not worse by more than N" (5 above) |
+| 12 | Sets are called `duck-b-main` and `duck-avoidance-hold` | a person needs "harder rooms" and "easy rooms". Built 2026-12-31: `project scores --set-title`; the names are to be sent |
+| 13 | B's main set has the role that "proves nothing", while B is concluded on it | ours to put right before the goal is locked: B needs a set that decides, and the page a verdict of the kind "not worse by more than N" (5 above). Built 2026-12-31 (RFC-0059 4.2a); B's goal and its set are to be entered |
 
 **B is done when** a newly trained model, in 34 new rooms, arrives at most 6 times fewer than the
 rules in 102 drives, touches or falls no more often than they do, keeps v1's rooms, is no worse than
