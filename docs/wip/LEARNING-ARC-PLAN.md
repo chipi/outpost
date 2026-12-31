@@ -746,6 +746,17 @@ own turns on the spot (`pivot` on), `lateral` and `floor` off.
   the 81 drives 10 % of its walking ticks ask for less than 0.2 m/s, the rules' none. It caused
   2 of 8 failures: a candidate for B2, still not the plan.
 
+**Where the time goes (read after B0, no test).** The rules' 47 arrivals in the rooms that count took
+50.9 s on average: 10.3 s before the first plan, 12.2 s stopped to look at floor not seen yet (3.7
+looks a drive), about 26 s walking. The local driver, learned or rules, decides only the walking. All
+172 looks found plain floor; that does not make them useless, since these rooms were not checked for
+drops here and a look is what keeps the duck off one. So:
+
+- "time to the goal" is a weak place for a learned driver to win: about half of it is not its own. If
+  it is the measure before C, count the walking seconds.
+- The larger gain in time is the navigator's: looking while walking, or a look started earlier. That
+  is a change of the rules, with its own comparison, and needs rooms with drops in it.
+
 **B is done when** a newly trained model, on those 17 rooms, arrives at most 3 times fewer than the
 rules in 51 drives, touches or falls no more often than they do, keeps v1's rooms, is no worse than
 M2a, and it is known at what it is better than the rules, if anything. Beating the rules is C.
