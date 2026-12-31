@@ -476,6 +476,24 @@ class Store(StoreCase):
             self.assertIsNone(d["verdict"], why)
             self.assertIn(why, d["words"])
 
+    def test_what_must_hold_is_read_at_the_version_the_deciding_drives_were_made_on(self):
+        """Milestone B's order: today's easy rooms are scored on one version before the lock; the final test and its easy rooms are driven by both on a later one."""
+        def told(name, scenes, passes, target, commit):
+            return score(set=name, scenes=scenes, runs_per_scene=3, passes=passes, contacts=0, commit=commit, target=target,
+                         by_scene=[{"scene": f"{name}{i}", "passes": min(3, max(0, passes - 3 * i)), "contacts": 0} for i in range(scenes)])
+        for again, verdict in ((9, "good_enough"), (8, "not_good_enough")):
+            pid = self.new(sets=[{"name": "new", "role": "decide_on"}, {"name": "v1", "role": "must_hold"}],
+                           goal=goal(decision_rule={"runs_per_scene": 3, "good_enough": {"at_most_fewer": 6, "drives": 51}}))
+            self.w(pid, "add_attempt", attempt())
+            self.w(pid, "record_scores", told("v1", 3, 9, "baseline", BASE))
+            self.w(pid, "lock_goal", {"confirm": True})
+            self.w(pid, "record_scores", told("v1", 3, 9, "baseline", OTHER))
+            self.w(pid, "record_scores", told("v1", 3, again, "a1", OTHER))
+            self.w(pid, "record_scores", told("v1", 3, 9, "a1", OTHER))                                         # driven a second time there: the first stands
+            self.w(pid, "record_scores", told("new", 17, 45, "baseline", OTHER))
+            d = self.w(pid, "record_scores", told("new", 17, 44, "a1", OTHER))["decisions"][0]
+            self.assertEqual(d["verdict"], verdict, d["words"])
+
     def test_the_margin_is_part_of_the_goal_and_an_old_goal_keeps_its_hash(self):
         self.assertNotIn("good_enough", pr.parse_goal(goal())["decision_rule"])
         for raw in ({"at_most_fewer": 6}, {"at_most_fewer": -1, "drives": 102}, {"at_most_fewer": 103, "drives": 102}, {"at_most_fewer": 6, "drives": 102, "sure": True}):

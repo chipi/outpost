@@ -890,7 +890,9 @@ and the paths are right against the records. What it does not do yet:
 | 10 | In a comparison a room where both arrive once in three is green with a tick, "the same" | the hardest room looks solved. Built 2026-12-31: a tick only where both always got there |
 | 11 | Nothing says what to try next, though the reasons are counted beside it | that is what they are counted for: which are the driver's own, and which the rules have too |
 | 12 | Sets are called `duck-b-main` and `duck-avoidance-hold` | a person needs "harder rooms" and "easy rooms". Built 2026-12-31: `project scores --set-title`; the names are to be sent |
-| 13 | B's main set has the role that "proves nothing", while B is concluded on it | ours to put right before the goal is locked: B needs a set that decides, and the page a verdict of the kind "not worse by more than N" (5 above). Built 2026-12-31 (RFC-0059 4.2a); B's goal and its set are to be entered |
+| 13 | B's main set has the role that "proves nothing", while B is concluded on it | ours to put right before the goal is locked: B needs a set that decides, and the page a verdict of the kind "not worse by more than N" (5 above). Built 2026-12-31 (RFC-0059 4.2a); B's goal and its set were entered and the goal locked on 2026-12-31, before any training |
+| 14 | The verdict read today's first count of the easy rooms, whatever version it was driven on, so easy rooms driven again beside the final test gave "not played alike" | the final test would have had no verdict. Built 2026-12-31: each side's first count on the final test's own version |
+| 15 | The 34 new rooms cannot be looked at before somebody has driven in them, and the table of test sets shows no plain names | a person who locks a goal wants to see what it is judged on |
 
 **B is done when** a newly trained model, in 34 new rooms, arrives at most 6 times fewer than the
 rules in 102 drives, touches or falls no more often than they do, keeps v1's rooms, is no worse than

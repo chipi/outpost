@@ -658,6 +658,12 @@ def _falls(score: dict) -> int | None:
     return sum(d["ended"] == "fall" for x in rows for d in x["drives"]) if rows and all("drives" in x for x in rows) else None
 
 
+def _held(scores: list, name: str, commit: str) -> dict | None:
+    """A side's score on a `must_hold` set beside a deciding score: its first one at the deciding drives' own commit, since such a set is played again on a later version; with none there, its first."""
+    on = [x for x in scores if x["set"] == name]
+    return next((x for x in on if same_commit(x["commit"], commit)), on[0] if on else None)
+
+
 def _good_enough(p: dict, rule: dict, a: dict, base: dict, sc: dict) -> dict:
     """Section 4.2a for one attempt: at most `at_most_fewer` passes fewer than what is used today, and every limit the counts can show is kept: no more touches than today's on this set, and on each
     `must_hold` set no pass lost and no touch. A limit that cannot be read yet leaves no verdict. The goal's limits in words are the operator's to read."""
@@ -672,7 +678,7 @@ def _good_enough(p: dict, rule: dict, a: dict, base: dict, sc: dict) -> dict:
     if fell is not None and fell_today is not None and fell > fell_today:
         broken.append(f"it fell {fell} times, today's {fell_today}")
     for h in (s["name"] for s in p["sets"] if s["role"] == "must_hold"):
-        was, now = (next((x for x in scores if x["set"] == h), None) for scores in (p["baseline_scores"], a["scores"]))
+        was, now = (_held(scores, h, sc["commit"]) for scores in (p["baseline_scores"], a["scores"]))
         if was is None or now is None:
             return {**out, "words": f"No verdict: {h}, where what works must still work, is not scored for {'what is used today' if was is None else 'this attempt'}."}
         if not same_commit(was["commit"], now["commit"]) or (was["scenes"], was["runs_per_scene"]) != (now["scenes"], now["runs_per_scene"]) or \
