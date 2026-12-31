@@ -496,6 +496,10 @@ class Store(StoreCase):
         self.store.write(pid, "record_rooms", {"set": "v2", "rooms": [room]}, "agent")
         p = self.store.write(pid, "record_rooms", {"set": "v2", "rooms": [{**room, "family": "Doors"}]}, "agent")
         self.assertEqual(p["rooms"], {"v2": [{**room, "family": "Doors"}]})
+        self.assertEqual(p["titles"], {})
+        for title, want in (("Harder rooms", "Harder rooms"), (None, "Harder rooms"), ("Hard", "Hard")):      # left out, the one there stays
+            p = self.store.write(pid, "record_rooms", {"set": "v2", "rooms": [room], **({"title": title} if title else {})}, "agent")
+            self.assertEqual(p["titles"], {"v2": want})
         with self.assertRaises(pr.ProjectError) as e:
             self.store.write(pid, "record_rooms", {"set": "nope", "rooms": [room]}, "agent")
         self.assertEqual(e.exception.code, "no_such_set")

@@ -6620,7 +6620,7 @@ def projects_checks(browser, base, scratch):
         check(f"{tag}: every room is drawn from above with how it did there, by kind of room with its count, and the key counts them", marks() == ["yes", "yes", "no", "hit", "no", "yes"] and page.locator(".pw-room svg rect").count() == 12
               and page.evaluate("[...document.querySelectorAll('.pw-fam')].map(f => f.innerText.replace(/\\s+/g, ' '))") == ["Doors 2 of 3", "Open floor 1 of 3"] and keys() == {"yes": 3, "hit": 1, "no": 2}, [marks(), keys()])
         page.select_option("#pw-cmp", "a1")
-        check(f"{tag}: compared with another, each room says who did better there", marks() == ["up", "both", "down", "down", "neither", "up"] and keys() == {"up": 2, "down": 2, "both": 1, "neither": 1}, [marks(), keys()])
+        check(f"{tag}: compared with another, each room says how the two did there, and one drive apart is not called a difference", marks() == ["near", "both", "near", "near", "neither", "near"] and keys() == {"up": 0, "down": 0, "near": 4, "both": 1, "some": 0, "neither": 1}, [marks(), keys()])
         page.click(".pw-room[data-room=door-s1]")
         page.keyboard.press("ArrowRight")
         side = page.inner_text("#pw-room")
@@ -6629,7 +6629,7 @@ def projects_checks(browser, base, scratch):
         page.reload()
         page.wait_for_selector("#pw-room")
         settle(page)
-        check(f"{tag}: the address opens the same rooms, comparison and room again", marks() == ["up", "both", "down", "down", "neither", "up"] and "Doors, room 3" in page.inner_text("#pw-room"))
+        check(f"{tag}: the address opens the same rooms, comparison and room again", marks() == ["near", "both", "near", "near", "neither", "near"] and "Doors, room 3" in page.inner_text("#pw-room"))
         check(f"{tag}: no sentence says which is better", re.search(r"better than|winner|p-value|p =", page.inner_text(".rl-head") + page.inner_text("#pw") + page.inner_text("#pw-dock"), re.I) is None)
         if width == 390:
             phone_audit(page, tag)
@@ -6652,7 +6652,7 @@ def projects_checks(browser, base, scratch):
         by = [{"scene": f"s{i}", "passes": m.count("r"), "contacts": m.count("t"), "drives": [{"run": f"duck/s{i}/run-2026123{k}-00000{j}", "passed": c == "r", "ended": code[c], "contacts": int(c == "t"), "path": [[0, 0], [1, 0.4], [2, 0.5]] if c == "r" else [[0, 0], [1, -0.4]]}
                                                                                                 for j, c in enumerate(m)]} for i, m in enumerate(rows)]
         return post(f"/{ends}/scores", {"target": target, "set": "new", "passes": sum(b["passes"] for b in by), "scenes": len(by), "runs_per_scene": 2, "contacts": sum(b["contacts"] for b in by), "commit": base_commit, "source": {"type": "lab_run", "id": "l"}, "by_scene": by})
-    post(f"/{ends}/rooms", {"set": "new", "rooms": [{"id": f"s{i}", "start": [0, 0], "goal": [2, 0.5], "boxes": [["room_n", 1, 1.2, 1.5, 0.02, 0], ["chair0_seat", 1, 0, 0.2, 0.2, 0.3]]} for i in range(3)]})
+    post(f"/{ends}/rooms", {"set": "new", "title": "New rooms", "rooms": [{"id": f"s{i}", "start": [0, 0], "goal": [2, 0.5], "boxes": [["room_n", 1, 1.2, 1.5, 0.02, 0], ["chair0_seat", 1, 0, 0.2, 0.2, 0.3]]} for i in range(3)]})
     post(f"/{ends}/goal/lock", {"confirm": True})
     played("baseline", 0, "rr", "rn", "rt")
     played("a1", 1, "nn", "nz", "rt")
@@ -6687,10 +6687,25 @@ def projects_checks(browser, base, scratch):
         check(f"{tag}: the drive a person is on is the only strong line in the large room", page.evaluate("[...document.querySelectorAll('.pw-big polyline.pe-way')].map(l => 'off' in l.dataset)") == [False, True])
         page.select_option("#pw-cmp", "baseline")
         check(f"{tag}: compared, each side has its own squares and its own lines", tiles()[0] == ["no_closer", 3, 1, 3, 1] and {p[0] for p in paths(".pw-room[data-room=s2]")} == {"who", "cmp"} and page.locator("#pe-drives h4").count() == 2, tiles())
+        marks = page.evaluate("[...document.querySelectorAll('.pw-room')].map(b => b.dataset.mark)")
+        check(f"{tag}: two drives apart is said as more often, one apart as maybe luck, and equal but not always is not a tick", marks == ["down", "near", "some"] and "got there more often" in flat("#pw-key") and "may be luck" in flat("#pw-key") and "better" not in flat("#pw-key"), [marks, flat("#pw-key")])
         if width == 390:
             phone_audit(page, tag)
         check(f"{tag}: no sideways scroll, no console error or failed request", page.evaluate("document.documentElement.scrollWidth <= innerWidth") and not problems, problems)
         ctx.close()
+
+    asked = {"measure": "m", "direction": "higher", "decision_rule": {"runs_per_scene": 2, "alpha": 0.01, "good_enough": {"at_most_fewer": 1, "drives": 6}}}
+    kept = post("", {"title": "Good enough", "problem": "p", "kind": "vision", "baseline": {"used": "the rules", "commit": base_commit}, "goal": asked, "sets": [{"name": "new", "role": "decide_on"}]})["id"]
+    ctx, page, problems = open_page(browser, base + "/projects/" + kept, "light", width=1100)
+    page.wait_for_selector("[data-form=edit-goal]", state="attached")
+    page.evaluate("document.querySelectorAll('details').forEach(d => { d.open = true; })")
+    page.fill("#eg-goal-measure", "goals reached")
+    page.click("#edit-goal-go")
+    page.wait_for_function("document.body.textContent.includes('goals reached (higher')")
+    got = get_json(base, "/projects/" + kept)["goal"]
+    check("projects good enough: an edit of the goal on the page keeps what the page has no field for, and the page says the rule", got["measure"] == "goals reached" and got["decision_rule"]["good_enough"] == {"at_most_fewer": 1, "drives": 6}
+          and got["decision_rule"]["alpha"] == 0.01 and "at most 1 fewer than what is used today, over 6 drives a side" in page.text_content("body") and "Is it good enough?" in page.text_content("body") and not problems, [got, problems])
+    ctx.close()
 
     # behind the Observatory's /workshop/ mount: relative addresses, and a write that carries X-Client through
     proxy = PrefixProxy(int(base.rsplit(":", 1)[1]), "/workshop")

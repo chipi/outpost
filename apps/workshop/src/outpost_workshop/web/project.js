@@ -24,6 +24,7 @@ function goalView(g) {
   const rule = g.decision_rule;
   return dl([['Main measure', `${g.measure} (${g.direction === 'higher' ? 'higher' : 'lower'} is better)`],
     ['Limits', g.limits.length ? h('ul', { class: 'plist' }, g.limits.map((x) => h('li', null, x))) : 'none written'],
+    rule.good_enough ? ['Good enough', `at most ${rule.good_enough.at_most_fewer} fewer than what is used today, over ${rule.good_enough.drives} drives a side, with every limit kept`] : null,
     ['Decision rule', `${rule.runs_per_scene} runs per scene, test level ${rule.alpha}, ${plural(rule.candidates_per_set, 'candidate')} per deciding set` + (rule.text ? '. ' + rule.text : '')]]);
 }
 
@@ -184,12 +185,12 @@ function conclusionForms() {
 }
 
 // the decision rule's answer on each set kept for deciding, the API's own sentence: shown only when there is such a set
-const DECIDED = { better: ['ok', 'better'], worse: ['warn', 'worse'], not_shown: ['neutral', 'not shown'] };
+const DECIDED = { better: ['ok', 'better'], worse: ['warn', 'worse'], not_shown: ['neutral', 'not shown'], good_enough: ['ok', 'good enough'], not_good_enough: ['warn', 'not good enough'] };
 function decisionView() {
   if (!P.sets.some((s) => s.role === 'decide_on')) return null;
   const name = (id) => P.attempts.find((a) => a.id === id)?.label ?? id;
   const rows = P.decisions ?? [];
-  return kept('decision', 'Is it better?', rows.length ? `${name(rows[0].attempt)}: ${DECIDED[rows[0].verdict]?.[1] ?? 'no verdict'}` : 'not read yet', [
+  return kept('decision', P.goal.decision_rule.good_enough ? 'Is it good enough?' : 'Is it better?', rows.length ? `${name(rows[0].attempt)}: ${DECIDED[rows[0].verdict]?.[1] ?? 'no verdict'}` : 'not read yet', [
     rows.length ? rows.map((d) => h('div', { class: 'pdecision', 'data-attempt': d.attempt, 'data-verdict': d.verdict ?? 'none' },
       h('p', null, badge(...(DECIDED[d.verdict] ?? ['neutral', 'no verdict'])), ' ', h('b', null, name(d.attempt)), h('span', { class: 'muted' }, ` on ${d.set}`)),
       h('p', null, d.words), d.p == null ? null : h('p', { class: 'why' }, `p = ${Number(d.p.toPrecision(2))}, called a difference at ${Number(d.level.toPrecision(2))} or less.`)))
