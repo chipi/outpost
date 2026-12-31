@@ -1227,8 +1227,9 @@ With `good_enough` in the goal the verdict is `good_enough`, `not_good_enough` o
 scene counts are null, and three fields are added: `fewer` (negative when the attempt passed more),
 `at_most_fewer`, and `broken`, the limits not kept in words: more touches or falls than today's,
 or a pass lost, a touch or a fall on a `must_hold` set (falls only when the scores list their drives,
-and the words say when they do not). There is no verdict until every `must_hold` set is scored for
-both. The page does not show these yet. In both, the
+and the words say when they do not). A `must_hold` set counts with each side's first score at the
+deciding score's own commit, else its first. There is no verdict until every `must_hold` set is
+scored for both. The page shows the words under "Is it good enough?". In both, the
 first `candidates_per_set` attempts read on the set, each by its first score; no verdict when the
 goal was not locked before or was changed after, or when the commit, the scenes or the number of runs
 differ. For an attempt the same answer stands in front (2026-12-31), with both sides' counts and the
