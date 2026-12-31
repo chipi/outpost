@@ -72,7 +72,7 @@ for name, r, words in (("no verdict", [result(ok=None, no_verdict="rtf_low")], "
 
 # ---- the command, against a Workshop that answers as the real one does
 class Shop(BaseHTTPRequestHandler):
-    keeps, project, got = False, None, []
+    keeps, merge, project, got = False, False, None, []
 
     def _say(self, code, doc):
         body = json.dumps(doc).encode()
@@ -87,6 +87,8 @@ class Shop(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         Shop.got.append((self.path, self.headers.get("X-Client"), body))
+        if Shop.merge:
+            Shop.project["attempts"][0]["scores"].clear()
         Shop.project["attempts"][0]["scores"].append(body)
         self._say(200, Shop.project)
 
@@ -127,8 +129,17 @@ with tempfile.TemporaryDirectory() as d:
     Shop.keeps, Shop.project = True, {"baseline_scores": [], "attempts": [{"id": "a1", "scores": []}]}
     code, out, err = run(*args, "--target", "a1", "--send")
     check("a Workshop that keeps them gets every drive with its run and its ending", code == 0 and Shop.got[1][2]["by_scene"][0]["drives"][1] == {"run": "duck/ch26-s1/run-2", "passed": False, "ended": "no_closer", "contacts": 0}, Shop.got[-1])
+    code, out, err = run(*args, "--target", "a1", "--send")
+    check("... and a second time is refused there too", code == 2 and "already" in err and len(Shop.got) == 2, (code, err))
+    old = {**Shop.got[1][2], "commit": "31abec1e5b36405234b93ff6d838aea5bcadbf54", "by_scene": [{k: v for k, v in b.items() if k != "drives"} for b in Shop.got[1][2]["by_scene"]]}
+    Shop.project, Shop.merge = {"baseline_scores": [], "attempts": [{"id": "a1", "scores": [old]}]}, True
+    code, out, err = run(*args, "--target", "a1", "--send")
+    check("a score entered before without its drives may be sent again with them", code == 0 and "drives" in Shop.got[2][2]["by_scene"][0], (code, err))
+    Shop.project = {"baseline_scores": [], "attempts": [{"id": "a1", "scores": [{**old, "contacts": 0}]}]}
+    code, out, err = run(*args, "--target", "a1", "--send")
+    check("... but not one that says something else", code == 2 and "already" in err and len(Shop.got) == 3, (code, err))
     code, out, err = run(*args, "--target", "a7", "--send")
-    check("an attempt the project does not have is refused", code == 2 and "no attempt a7" in err and len(Shop.got) == 2, (code, err))
+    check("an attempt the project does not have is refused", code == 2 and "no attempt a7" in err and len(Shop.got) == 3, (code, err))
 web.shutdown()
 web.server_close()
 code, out, err = run(str(REPO / "scenes"), "--project", "p", "--set", "m", "--source", "r", "--target", "a1")

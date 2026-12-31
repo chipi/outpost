@@ -109,12 +109,22 @@ def rows_of(project: dict, target: str) -> list:
     return a["scores"]
 
 
+def has_drives(s: dict) -> bool:
+    return any("drives" in b for b in s.get("by_scene") or [])
+
+
+def bare(s: dict) -> tuple:
+    """A score without its drives, to tell the same one from another. The commit may be written shorter on one side."""
+    return s["passes"], s["scenes"], s["runs_per_scene"], s["contacts"], s["commit"][:12], sorted((b["scene"], b["passes"], b["contacts"]) for b in s.get("by_scene") or [])
+
+
 def send(base: str, pid: str, s: dict) -> str:
     """Write the score. A Workshop that does not say it keeps each drive (`score_drives`) gets the rooms' totals alone."""
     api = base.rstrip("/") + "/api/v1/projects"
     keeps = bool(ask(api).get("score_drives"))
     at = api + "/" + urllib.parse.quote(pid, safe="")
-    if any(x["set"] == s["set"] and x["source"] == s["source"] for x in rows_of(ask(at), s["target"])):
+    there = [x for x in rows_of(ask(at), s["target"]) if x["set"] == s["set"] and x["source"] == s["source"]]
+    if any(not keeps or has_drives(x) or bare(x) != bare(s) for x in there):       # the same score with its drives added is the one thing that may be sent again
         raise Refused(f"{s['target']} has a score on {s['set']} from {s['source']['id']} already")
     body = s if keeps else {**s, "by_scene": [{k: v for k, v in b.items() if k != "drives"} for b in s["by_scene"]]}
     after = [x for x in rows_of(ask(at + "/scores", body), s["target"]) if x["set"] == s["set"] and x["source"] == s["source"]]
