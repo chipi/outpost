@@ -644,6 +644,7 @@ Additive, and the runner's: a navigator below 1.18 is never started with the new
 profile that names no own-map localisation is not asked for the mode. 1.17 is another change's and
 is not in this tree.
 
+- **The calibration procedure `turn_scale`** and its `check`: optional, described under 1.3.
 - **`map_mode: "live"`** of `outpost-runner referee`'s `goal.start`: no map is given, and the robot
   draws its own. `scene` and `prior` are a known map; none is as before. A robot is asked for `live`
   only when its profile names an own-map localisation (`own_map@`): in `plugins.localisation_live`,
@@ -1072,6 +1073,17 @@ kept until the next start.
 `measured` is `{odom_m, speed_mps, seconds}`: how far robotd's own odometry, unscaled, says the
 robot went. `marks` are its two instants, `[{name: "start" | "end", wall_ns, odom}]`: the host's
 wall clock, the one a runner pairs its truth by.
+
+`turn_scale` (1.18, optional: a robot with a gyro whose navigator is given views of distances,
+`navcore.turncal`) takes `yaw_rad_s`. The robot faces a flat wall; it stands and fits the wall,
+turns on the spot by its own odometry, stands and fits it again: right 1, 3 and 10 turns, then
+left the same. Its `measured` is `{right, left, yaw_rad_s, cw_short}`; each way is `{turns,
+odom_deg, wall_deg, ratio, seconds}` of the last leg, `ratio` being turned by the wall over turned
+by the odometry, and `cw_short` is the share the robot's connector put back meanwhile (its `hello`
+says it as `gyro_cw_short`; one that does not is refused, `start_failed`). `marks` are each leg's
+`<way>-<turns>-start` and `-end`. It is its own reference: a runner with a truth adds `check`,
+`{by: "truth", turned_deg: {"<way>-<turns>": degrees, left positive}}`, and no `reference`. No
+value is worked out from `check`; a client that does not know it ignores it.
 
 **The reference** is added by the runner when a procedure is `done`: `reference` is `{by: "truth",
 distance_m, from, to}`, the truth's distance between the marks (it samples the truth from the

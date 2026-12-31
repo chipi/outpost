@@ -1,7 +1,7 @@
 # A turning calibration for the camera robot (design, 2026-12-31)
 
-**Status:** design, read by the Robotics lab on 2026-12-31 with its corrections in. Built on
-branch `turn-calibration`; not yet proven in the simulator.
+**Status:** design, read by the Robotics lab on 2026-12-31 with its corrections in. Built and
+proven in the simulator the same day (below); no real robot has run it.
 The operator's go of 2026-12-31 covers building it in Mission Control and running it in the
 simulator.
 
@@ -94,6 +94,23 @@ at its start, so the page must say that the value applies after the connector's 
 
 The five replayed routes' numbers above are no part of the acceptance: they used the simulator's
 turn.
+
+## The simulator's run (2026-12-31, build 4c7294ae)
+
+`apps/mission-control/tests/sim_turn_scale.py`: three bring-ups in an empty 5 by 6 m room, started
+and kept in Mission Control. The rule was written before it. The picture had no noise.
+
+| It ran with | It found | Ten turns right: wall, truth | Ten turns left: wall, truth |
+| --- | --- | --- | --- |
+| 0 | 0.025 | 3601.47, 3601.45 degrees | 3600.39, 3600.36 degrees |
+| 0.02 | 0.025 | 3601.53, 3601.52 degrees | 3599.22, 3598.45 degrees |
+| 0.04 | 0.025 | 3600.20, 3600.19 degrees | 3601.33, 3601.31 degrees |
+
+Left turns were counted right each time. With 5 cm of noise on every ray and a 2 cm bend drawn anew
+at each stand, in `test_turncal.py` and not in the simulator: 60 runs, none at the wrong wall, none
+refused, the worst 0.12 in 100 off.
+
+Not run yet: the start in `apartment`, the square, and the five routes with the new value.
 
 ## Settled with the lab
 
