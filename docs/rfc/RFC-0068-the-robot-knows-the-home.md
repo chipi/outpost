@@ -144,13 +144,17 @@ is tuned to, and is read for nothing else.
 
 ## 8. What may block the way
 
-Today everything the camera names is an obstacle from the first sighting (`sighted_costs`). With four
-cubes that is right. With everything in a home, one invented box can shut a doorway. So:
+Today everything the camera names is an obstacle from the first sighting (`sighted_costs`), and this
+robot's depth picture blocks nothing: its obstacle sensor is one ultrasonic beam straight ahead. With
+four cubes that is right. With everything in a home, one invented box can shut a doorway. So:
 
-- Only a thing whose place the depth picture measured, that stands on the floor and in the robot's
-  height, may block. A guess, a name alone or a thing on a table never does.
-- What the sensors measure blocks as today, named or not.
+- **What the depth picture measures blocks,** when it stands on the floor and in the robot's height,
+  named or not. An unnamed bag is driven round. The picture starts at 0.8 m, so what was seen is
+  remembered on the way in.
+- **A name, a guess or a thing on a table never blocks.**
 
+The first is built before the second is switched: named things block as now until the depth picture
+has passed its comparison, or a robot drives up to a box and has no room to turn, as it once did.
 This changes how the robot drives, so the robotics lab compares before and after. As it was: a
 remembered thing corrects no position, no meaning changes a distance or a stop, and no simulator
 truth reaches the memory (ADR-0022). A thing is `not there` only when its place was in clear view
@@ -191,13 +195,15 @@ things that must get a sure name are fixed before the first run.
 | Test | What | Passes when |
 | --- | --- | --- |
 | **A. Real pictures** | 300 pictures of real homes from a public set with labels and depth, its licence checked first; those taken low counted apart. Every candidate model, local and paid | of the things over 5 cm and nearer than 3 m, 80 % named right or nearly right; at least 70 % get a sure name, and at most 5 % of the sure names are wrong |
-| **B. The same one?** | 60 things, each seen from other sides or in another place, and 20 pairs that look alike; real pictures | at least 54 of 60 joined; at most 1 of 20 pairs taken for one |
-| **Map** | three simulated homes, no map given | every room found; the robotics lab writes the bar for the walls and the position |
+| **B. The same one?** | 60 things, each seen from other sides or in another place, and 40 pairs that look alike; real pictures | at least 54 of 60 joined; at most 2 of the 40 pairs taken for one |
+| **Map** | three runs in each of three simulated homes, no map given; then ten drives between rooms in each home on the drawn map, and the same ten on the true one | every room is there; no doorway the robot fits through is shut and no opening drawn in a wall; at most 2 fewer of the 30 drives arrive, with no more touches. The largest position error is reported; its bar is fixed after a trial |
 | **Tour** | the same homes | ends by itself within the time fixed beforehand; every reachable room seen; the rest listed |
 | **C. The first day** | the same homes, 40 things or more in each | 85 % of the things that can be seen from where the robot can stand are there once, in the right room; the bar for doubles and inventions after a trial. Things on tables are reported apart |
 | **D. What you can say** | 100 requests from patterns, judged by the simulator's truth, 20 of them for things that are not there | 85 right; no false "found"; "not there" for at least 18 of the 20 |
 | **E. Things move** | the three homes, 50 changes | 40 said rightly; nothing called gone that was only hidden |
 | **F. The operator's home** | 30 requests of the operator's own | a number the operator names before the start |
+
+Tour, C, D and E run on the map the robot drew, never on the given one.
 
 The simulator's things are simple shapes. A and B are therefore on real pictures, and C asks first
 whether the model can name the simulator's things at all. If no model passes A, that is said and the
@@ -208,9 +214,9 @@ plan is changed, not the bar.
 | Part | Where | Who |
 | --- | --- | --- |
 | **The map of a new home**, with the position while it is drawn. The largest part | `libs/navcore` | the robotics lab |
-| Rooms from the map | `libs/worldmodel` | to be agreed |
+| Rooms from the map | `libs/worldmodel` | the robotics lab, which checks first whether the duck's room areas fit |
+| The depth picture as an obstacle source, then names no longer blocking; before the tour | `libs/navcore` | the robotics lab |
 | The tour, on the search that is there (`viewpoints.py`, `seen.py`), with an end, two sides, a list to see again, and going on after a stop | `libs/navcore` | the robotics lab |
-| What may block | `libs/navcore` | the robotics lab |
 | Name everything, ask about a cut-out, compare two: new questions of the gateway, each a frozen format | `libs/modelgate`, `apps/perception` | this session |
 | The record, joining and parting, its tables | `apps/mission-control` | this session |
 | Free words in a goal: a new version of the navigator's contract | `libs/runner`, `libs/missions` | both |
@@ -229,3 +235,6 @@ Whether a thing is dangerous or dear. Inside closed cupboards. Outdoors. Taking 
 2. Can the model name the simulator's simple objects well enough for C, D and E?
 3. How many things can the planner be told at once?
 4. Which public set of pictures fits A: real homes, seen low, with a licence that allows it?
+5. How is the map drawn: by our own `map_fix` taken further, by the duck's `mapd`, or by a known
+   package? The three are compared on saved drives before anything is built. A package may be new
+   software, and is then the operator's to allow.
