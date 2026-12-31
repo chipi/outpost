@@ -150,6 +150,33 @@ sealed set of another purpose (challenges 29 to 31, seeds 501 to 508, are the na
 narrower than the stack's measured floor at that commit are reported apart: they test the geometry
 (0.203 m on 2026-12-27, `docs/wip/LEARNING-ARC-PLAN.md`).
 
+### 4.2a Proposed: "good enough", for a goal that asks for no more than that
+
+**Proposed 2026-12-31, not decided and not built.** Section 4.2 answers "is it better". Milestone B
+asks another question: is a driver we trained ourselves about as good as the rules. "Not shown" is
+no answer to it, since a weak test gives the same words.
+
+- **The rule:** the candidate reaches at most N goals fewer than the baseline over the same scenes
+  and repeats, and is within the limits. N and the number of drives are fixed before the first
+  launch. The scenes are a `decide_on` set: new ones, used for no choice before.
+- **The words:** "Good enough: within the N goals agreed" or "Not good enough: M fewer, N agreed".
+  Never "equal", and never "better": that stays section 4.2's.
+- **What it can tell apart is shown beside it.** A count rule says yes by chance too. Simulated with
+  the rules' own shares of 2026-12-31 (17 scenes, 8000 draws, a worse driver being worse by the same
+  share in every scene), the chance that it says "good enough":
+
+  | Drives a side | N | truly as good | worse by 6 in 100 | by 12 in 100 | by 20 in 100 |
+  | --- | --- | --- | --- | --- | --- |
+  | 51 | 3 | 88 % | 55 % | 24 % | 4 % |
+  | 102 | 6 | 93 % | 54 % | 13 % | 1 % |
+  | 170 | 10 | 97 % | 53 % | 6 % | 0 % |
+
+- **For B: 102 drives a side and N = 6,** in place of 51 and 3. The share allowed is the same. It lets
+  half as many clearly worse drivers through, and refuses fewer good ones. In 34 new scenes, three
+  drives each, it also asks more rooms than today's 17, which November's trainings were ranked on.
+- **Not covered:** a driver worse by 6 in 100 passes about every second time at any of these sizes,
+  since that is the margin itself; touches are too rare for a test here and stay a limit.
+
 ### 4.3 The order
 
 1. Curves show whether learning happened. They may shortlist checkpoints by a rule written first;
