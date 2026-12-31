@@ -783,10 +783,10 @@ with every training).** Computer vision's session owns the pages.
 
 | # | Missing | Why it matters | State |
 | --- | --- | --- | --- |
-| 1 | Why a drive failed, counted by kind ("15 s without getting closer", "marched on the spot") | it is what the next change is chosen from; today it is in this file only | open |
-| 2 | From a room on the page to its drives in the Observatory | a red room says that, not why | open |
+| 1 | Why a drive failed, counted by kind ("15 s without getting closer", "marched on the spot") | it is what the next change is chosen from; today it is in this file only | the codes are built (`runfile.ending`); the page: Computer vision, mockup first |
+| 2 | From a room on the page to its drives in the Observatory | a red room says that, not why | Computer vision, mockup first; B0's drives are not in the operator's Observatory yet |
 | 3 | A second measure beside goals reached (time, walking time) | by goals reached there is hardly anything left to win (B0) | open |
-| 4 | A command that enters a comparison's results in a project | B0's were entered by a script of its own, which can go wrong unseen | open |
+| 4 | A command that enters a comparison's results in a project | B0's were entered by a script of its own, which can go wrong unseen | built: `outpost-runner project scores` |
 | 5 | "About as good as" as a verdict | B's goal is that; the page can say better, worse or not shown | open |
 | 6 | Two trainings' settings side by side after the fact | the check before a start shows the one change; afterwards the page has words only | to check |
 

@@ -1,0 +1,137 @@
+"""`outpost-runner project scores` and the ending codes: what a training project is given is what the drives' own results say, and what it must not hold is refused."""
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+from runfile import ending
+
+from outpost_runner import project_scores as ps
+
+REPO = Path(__file__).resolve().parents[3]
+bad = []
+
+
+def check(name, ok, detail=""):
+    print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"  {detail}"))
+    if not ok:
+        bad.append(name)
+
+
+def result(ch=26, seed=1, n=1, status="reached", why=None, failed=(), ok=True, **over):
+    scene = f"ch{ch}-s{seed}"
+    return {"challenge": str(ch), "seed": seed, "scene": scene, "run": f"duck/{scene}/run-{n}", "pass": ok, "failed": list(failed), "status": status, "why": why,
+            "clock": {"rtf": 1.0}, "build": {"brain": "31abec1e5b36", "ctrl": "rules@1", "dirty": False}, **over}
+
+
+LOST = dict(status="stalled", why="15 s without getting closer, by its own map", failed=["stalled: 15 s without getting closer, by its own map"], ok=False)
+
+# ---- the codes
+for want, r in (("reached", result()), ("right_refusal", result(status="refused", why="no path on the map")), ("no_closer", result(**LOST)),
+                ("marching", result(status="stalled", why="stuck: walking without moving", ok=False)),
+                ("no_room_to_turn", result(status="refused", why="no room to turn (0.14 m to an obstacle, inf m to a drop)", ok=False)),
+                ("no_path", result(status="refused", why="no path on the map", ok=False)), ("timeout", result(status="timeout", ok=False)),
+                ("wrong_place", result(failed=["said reached 0.90 m from the goal (over 0.3 m)"], ok=False)), ("error", result(status="failed", why="TimeoutError: timed out", ok=False)),
+                ("touch", result(failed=["contact at 59.197 s: ankle_left into dense7, 1.5 mm deep"], ok=False)), ("fall", result(status="stopped_by_guardrail", failed=["fall at 3.1 s: trunk 0.01 m"], ok=False)),
+                ("drop", result(failed=["drop_margin at 9.0 s: 0.010 m from a drop's edge"], ok=False)), ("left_the_room", result(failed=["bounds at 9.0 s: at (9, 9), outside the scene"], ok=False)),
+                ("stopped", result(status="stopped_by_guardrail", ok=False)), ("other", result(status="refused", why="something new", ok=False)), (None, result(ok=None))):
+    check(f"an ending is {want}", ending.code(r) == want, ending.code(r))
+check("every code a rule can give is in CODES", {*ending.RULES.values(), *(c for _, _, c in ending.SAID)} <= set(ending.CODES))
+nav = "".join((REPO / "libs/navcore/src/navcore" / f).read_text() for f in ("navigator.py", "goals.py"))
+check("the navigator still says each of the words a code is read from", all(w in nav for _, w, _ in ending.SAID), [w for _, w, _ in ending.SAID if w not in nav])
+judge = (REPO / "libs/runner/src/outpost_runner/evaluator.py").read_text()
+check("... and the referee each of its rules", all(f'("{r}"' in judge for r in ending.RULES), [r for r in ending.RULES if f'("{r}"' not in judge])
+
+# ---- the score
+two = [result(n=1), result(n=2, **LOST), result(seed=2, n=3), result(seed=2, n=4, failed=["contact at 1 s: a into b"], ok=False)]
+s = ps.score(two, "a1", "main", "round-1", {"26": "chair_cluster"})
+check("the totals, the rooms and each drive's ending", (s["passes"], s["scenes"], s["runs_per_scene"], s["contacts"], s["commit"]) == (2, 2, 2, 1, "31abec1e5b36")
+      and [b["scene"] for b in s["by_scene"]] == ["chair_cluster-s1", "chair_cluster-s2"] and [d["ended"] for b in s["by_scene"] for d in b["drives"]] == ["reached", "no_closer", "reached", "touch"], s)
+check("a room keeps its own id without --family", ps.score(two, "a1", "main", "r")["by_scene"][0]["scene"] == "ch26-s1")
+
+
+def refusal(results, **k):
+    try:
+        ps.score(results, "a1", "main", "r", **k)
+    except ps.Refused as e:
+        return str(e)
+    return ""
+
+
+B = {"brain": "31abec1e5b36", "ctrl": "rules@1", "dirty": False}
+for name, r, words in (("no verdict", [result(ok=None, no_verdict="rtf_low")], "no verdict"), ("a slow simulator", [result(clock={"rtf": 0.8})], "0.80 of real time"),
+                       ("uneven rooms", [*two, result(seed=3, n=9)], "not ch26-s3"), ("two commits", [result(), result(seed=2, build={**B, "brain": "aaaaaaa"})], "more than one commit"),
+                       ("two drivers", [result(), result(seed=2, build={**B, "ctrl": "learned@d56"})], "one side at a time"), ("uncommitted code", [result(build={**B, "dirty": True})], "not committed"),
+                       ("no commit", [result(build={})], "which commit")):
+    check(f"refused: {name}", words in refusal(r), refusal(r))
+
+
+# ---- the command, against a Workshop that answers as the real one does
+class Shop(BaseHTTPRequestHandler):
+    keeps, project, got = False, None, []
+
+    def _say(self, code, doc):
+        body = json.dumps(doc).encode()
+        self.send_response(code)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        self._say(200, {"projects": [], **({"score_drives": True} if Shop.keeps else {})} if self.path.endswith("/projects") else Shop.project)
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        Shop.got.append((self.path, self.headers.get("X-Client"), body))
+        Shop.project["attempts"][0]["scores"].append(body)
+        self._say(200, Shop.project)
+
+    def log_message(self, *a):
+        pass
+
+
+web = HTTPServer(("127.0.0.1", 0), Shop)
+threading.Thread(target=web.serve_forever, daemon=True).start()
+url = f"http://127.0.0.1:{web.server_port}"
+
+
+def run(*args):
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = ps.main([*args])
+    return code, out.getvalue(), err.getvalue()
+
+
+with tempfile.TemporaryDirectory() as d:
+    for i, r in enumerate([*two, result(ch=1, n=8)]):
+        f = Path(d) / "side" / f"rep{i}" / r["scene"] / f"run-{i}" / "result.json"
+        f.parent.mkdir(parents=True)
+        f.write_text(json.dumps(r))
+    f = Path(d) / "side" / "void" / "run-9" / "result.json"
+    f.parent.mkdir(parents=True)
+    f.write_text(json.dumps(result(n=99, ok=None)))
+    args = [str(Path(d) / "side"), "--project", "p-2026-12-31", "--set", "main", "--source", "round-1", "--only", "26", "--url", url]
+    Shop.project = {"baseline_scores": [], "attempts": [{"id": "a1", "scores": []}]}
+    code, out, err = run(*args, "--target", "a1")
+    check("without --send it says what it would write and writes nothing; a drive under void/ is not read", code == 0 and "2 of 4 reached" in out and "nothing sent" in err and Shop.got == [], (code, out, err))
+    code, out, err = run(*args, "--target", "a1", "--send")
+    path, client, body = Shop.got[0] if Shop.got else ("", "", {"by_scene": [{}]})
+    check("--send writes one score to the project, by name; a Workshop that keeps no drives gets none, and that is said",
+          code == 0 and path == "/api/v1/projects/p-2026-12-31/scores" and client == "outpost-runner" and "drives" not in body["by_scene"][0] and "was not sent" in err, (code, err, Shop.got))
+    code, out, err = run(*args, "--target", "a1", "--send")
+    check("the same score a second time is refused", code == 2 and "already" in err and len(Shop.got) == 1, (code, err))
+    Shop.keeps, Shop.project = True, {"baseline_scores": [], "attempts": [{"id": "a1", "scores": []}]}
+    code, out, err = run(*args, "--target", "a1", "--send")
+    check("a Workshop that keeps them gets every drive with its run and its ending", code == 0 and Shop.got[1][2]["by_scene"][0]["drives"][1] == {"run": "duck/ch26-s1/run-2", "passed": False, "ended": "no_closer", "contacts": 0}, Shop.got[-1])
+    code, out, err = run(*args, "--target", "a7", "--send")
+    check("an attempt the project does not have is refused", code == 2 and "no attempt a7" in err and len(Shop.got) == 2, (code, err))
+web.shutdown()
+web.server_close()
+code, out, err = run(str(REPO / "scenes"), "--project", "p", "--set", "m", "--source", "r", "--target", "a1")
+check("a folder with no drives is refused", code == 2 and "no drive" in err, (code, err))
+print("PROJECT-SCORES " + ("FAIL " + ", ".join(bad) if bad else "PASS"))
+sys.exit(bool(bad))

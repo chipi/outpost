@@ -7,6 +7,7 @@ its own (`lab-challenge` and the others); its flags are its own, and `--robot R 
     challenge, explore, go, eval, rooms, scenarios, score-sheet, link, model
     profile candidate   a candidate version of a robot's profile in the store, naming a model and its options (RFC-0044 step 6b)
     playback RUN --position   a recorded drive's position found again by this code, without driving (RFC-0067)
+    project scores RUNS   finished drives entered as one score of a training project in the Workshop (RFC-0059); prints first, writes with --send
     evaluation run | compare   a dataset played on a private host service, and two evaluations compared (RFC-0045)
     measure cpu | range | walk
     bench run   a bench file in a simulator, written as a run (RFC-0042 W1b)
@@ -32,6 +33,7 @@ COMMANDS = {
     ("link",): "outpost_runner.link",
     ("model",): "outpost_runner.model",
     ("playback",): "outpost_runner.playback",
+    ("project", "scores"): "outpost_runner.project_scores",
     ("profile",): "outpost_runner.profile_cmd",
     ("bench", "run"): "outpost_runner.bench_run",
     ("measure", "cpu"): "outpost_runner.measure_cpu",
