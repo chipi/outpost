@@ -96,7 +96,7 @@ def bad_start_pose(spec: dict) -> str | None:
 
 
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
-STATE_WAIT_S = 10.0         # how long a goal that places the robot (a prior map, a start pose) waits for the robot's first state (`_first_state`)
+STATE_WAIT_S = 10.0         # how long a goal that places the robot (a prior map, a start pose), or that counts from its odometry alone, waits for the robot's first state (`_first_state`)
 
 
 def map_refusal(spec: dict) -> tuple:
@@ -279,6 +279,8 @@ class GoalRun:
             self._plan_on_prior_map()
             self.placed = self._place()
             self._prepare()
+            if self.nav.localisation.source is None:        # no map service gives the first place: the odometry alone does
+                self._first_state()
         except BaseException:
             self.nav.close()
             if self.perception is not None:
@@ -321,9 +323,9 @@ class GoalRun:
         its state stream may not have given a first state (a connector slow to see the robot: MuJoCo's, 3 runs in 9; the real stand-in brick
         of test_real_core_path, 2026-12-23), and a goal that started before it was refused for having no pose."""
         end = time.monotonic() + STATE_WAIT_S
-        while self.nav.state.latest is None:
+        while self.nav.state.latest is None or not self.nav._states:        # the stream keeps a state just before the navigator takes it into its belief
             if time.monotonic() > end:
-                raise RuntimeError(f"the robot has sent no state in {STATE_WAIT_S:g} s: it cannot be placed on the map without its odometry")
+                raise RuntimeError(f"the robot has sent no state in {STATE_WAIT_S:g} s: where it is cannot be said without its odometry")
             time.sleep(0.02)
 
     def _place(self) -> dict | None:

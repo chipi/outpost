@@ -113,7 +113,20 @@ refused, the worst 0.12 in 100 off.
 Again from 0.02 on build 2ee7628b (the lab's three findings fixed): 0.025 in the empty room, and
 0.025 in `apartment`, 1.34 m from a wall in a furnished room, both within the rule.
 
-Not run yet: the square, and new drives with the new value.
+The square (`sim_turn_square.py`), 2 m, three times round with a stand of 3 s at each corner.
+Heading off at the end, degrees:
+
+| | To the right | To the left |
+| --- | --- | --- |
+| 0.02 | 5.9 | -1.7 |
+| 0.025 | 0.3 and 1.4 | 0.2 |
+
+To the right it holds by the rule written before it (at most a third). To the left it does not: the
+two values may differ by 1 degree and differ by 1.9. The value does not act on left turns; what the
+stands leave of the drift differs by that much from drive to drive. Without the stands the drift,
+about 35 degrees in 70 s, hides everything else.
+
+The robot's profile has 0.025 since then, on the operator's yes. Not run yet: new drives with it.
 
 ## Settled with the lab
 
