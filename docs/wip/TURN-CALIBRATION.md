@@ -1,0 +1,88 @@
+# A turning calibration for the camera robot (design, 2026-12-31)
+
+**Status:** design, for the Robotics lab's read. Nothing here is built. The operator's go of
+2026-12-31 covers building it in Mission Control and running it in the simulator.
+
+It is the `rotation_drift` motion that RFC-0034 lists and nobody built, for a robot with a gyro
+and a depth camera.
+
+## Why
+
+`ev3-base-oak` still counts right turns about 0.5 in 100 short. With right turns made exact in the
+recorded odometry, the largest error of depth-only mapping on five recorded routes fell from
+0.20, 0.39, 0.24, 0.23 and 0.58 m to 0.13, 0.16, 0.07, 0.07 and 0.20 m. That replay used the
+simulator's number, so it is a diagnosis and not a setting.
+
+## The motion
+
+The robot stands 1 to 2 m from a flat wall at least 2 m wide, with room to turn. The operator
+places it.
+
+1. Stand still. Read the gyro's drift, and fit a line to the wall in several depth views.
+2. Turn right once on the spot, by its own odometry. Stand, and fit the wall again.
+3. Work out a first correction, then turn right ten times with it and fit the wall again.
+4. The same to the left, one turn and then ten.
+
+One turn comes first because walls repeat every 90 degrees: an error of 2.5 in 100 is 9 degrees
+after one turn and 90 after ten, where the robot would take the next wall for the first. A result
+is refused when the correction still to be found could reach 45 degrees.
+
+It fails, and says why, when: no straight wall is seen, the wall's distance changed by more than a
+set limit, the wheels stop turning, or the two fits of one stand disagree.
+
+## The value
+
+- For each direction: turned by the wall, divided by turned by the odometry. The drift read while
+  standing is reported, and taken off for the time the turn took.
+- Right turns give a new `localisation.odometry.gyro_cw_short`, worked out from the running value
+  and this ratio.
+- Left turns have no setting. Their ratio is shown. Outside a limit, the page says that a setting
+  is missing, and nothing is kept for it.
+
+## How exact it can be
+
+Calculated, not driven: 60 rays over 69 degrees, ten views a stand, the wall 1 to 2 m away, noise
+independent from ray to ray, and a bend of the whole picture drawn anew at each stand.
+
+| Noise of a ray | Bend | One turn | Ten turns |
+| --- | --- | --- | --- |
+| 2 cm | none | 0.02 to 0.04 % | under 0.01 % |
+| 5 cm | none | 0.05 to 0.09 % | under 0.01 % |
+| 5 cm | 2 cm | 0.5 to 0.8 % | 0.05 to 0.08 % |
+
+The numbers are one standard deviation. The simulated picture has no noise, so a simulator run
+will look better than this. A real OAK camera on a blank wall is not measured.
+
+## Who does what
+
+- **The navigator** drives the motion and fits the wall from its own depth views. Its `measured`
+  holds the turns by the odometry and by the wall, the drift and the fits' spread. It never reads
+  the truth. The procedure lives in `navcore`, offered only by a robot whose profile has a gyro
+  correction and a depth camera.
+- **The referee** has the simulator's truth. For this procedure it gives the turn between the
+  marks as `check`, never as `reference`: Mission Control shows it beside the result and works no
+  value out from it.
+- **Mission Control** holds the procedure's guide, the rule from ratio to setting and its bounds.
+  Its run view assumes a distance today (`_reference`, `_writes`, `keep`), so each procedure gets
+  its own rule for these.
+
+## Where the value is kept
+
+In the profile version Mission Control writes, under the variant the robot runs: `variants.sim`
+or `variants.real`, as `odometry_scale` does, with `sim-measured` or `real-measured` as its
+provenance. The two never mix. The operator keeps or discards it. The connector reads the setting
+at its start, so the page must say that the value applies after the connector's next start.
+
+## The proof
+
+1. Unit tests: the wall fit, the 90-degree trap, each refusal, and the rule from ratio to setting.
+2. In the simulator, with the correction at 0, at 0.02 and at 0.04: each must find the same value,
+   and agree with `check` within 0.1 in 100.
+3. The operator sees the number before it goes into the committed profile.
+4. A square, driven once each way, as a test of the result. Then the five routes and new drives.
+
+## Open, for the lab
+
+1. Does `check` need a contract version of its own, or does it go into 1.18?
+2. Is `navcore` the right home, or the robot's kit?
+3. The scene: a made room with one free wall, or a start pose in `apartment`?
