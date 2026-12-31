@@ -13,7 +13,7 @@ the viewer's page (`/`, the import map of `outpost-sensor view`'s page), the vie
 
 Strict where the real server is (apps/observatory, seek.py, 620cc92d), so a page that is not careful fails here: a `t` or an `after_index` that is not digits is
 400 (a `t` outside [start_ns, end_ns] is not: before the first message it finds none, 204; after the last, the last), a run key
-that is not three parts is 404, a topic the run does not hold is 400 (404 is for an unknown run only). A live run (`live=True`) grows: each read of /streams reveals one more `step_s` of the file, and the last read says
+that is not three parts is 404, a topic the run does not hold is 400 (404 is for an unknown run only). A live run (`live=True`) grows: each read of /streams reveals one more `step_s` of the file, or up to its next message when that is further, and the last read says
 `live: false`. Every request is written down in `log`, with its Range header if it had one (a page that reads a recording by byte ranges is a failure of the test).
 Standard library and the `mcap` package (the test's venv has it)."""
 
@@ -95,13 +95,15 @@ class Run:
         self.parts = [part_entry(meta["outpost.recording"], Path(path).name)] if "outpost.recording" in meta else []
         if parts is not None:   # a run whose record has none, or others
             self.parts = parts
-        self.live, self.step_s, self.reads, self.delay_s = live, step_s, 0, delay_s   # delay_s: how long an answer to /streams takes, so a page can be seen waiting for it
+        self.live, self.step_s, self.delay_s = live, step_s, delay_s   # delay_s: how long an answer to /streams takes, so a page can be seen waiting for it
+        self._logs, self._shown = sorted(t for times in self.times.values() for t, _ in times), self.start
         self._lock = threading.Lock()
 
     @property
     def horizon(self):
-        """The latest log time visible now: the whole file, or for a live run the start and one `step_s` for each read of /streams so far."""
-        return self.end if not self.live else min(self.end, self.start + int(self.reads * self.step_s * 1e9))
+        """The latest log time visible now: the whole file, or for a live run the start and one `step_s` for each read of /streams so far. A read that would show
+        nothing new goes on to the next message: a gap in the recording is not a run that stopped growing."""
+        return self.end if not self.live else self._shown
 
     @property
     def growing(self):
@@ -114,7 +116,9 @@ class Run:
     def listing(self, key):
         with self._lock:
             if self.live:
-                self.reads += 1
+                before, self._shown = self._shown, min(self.end, self._shown + int(self.step_s * 1e9))
+                if (n := bisect.bisect_right(self._logs, before)) < len(self._logs):
+                    self._shown = max(self._shown, self._logs[n])
             h = self.horizon
             streams = []
             for topic, (channel, schema) in self.channels.items():
