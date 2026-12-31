@@ -302,10 +302,10 @@ nav, out = leg(0.14)
 ref = events(nav, "refused")
 check("0.14 m of room (under the tight 0.15): refused, nothing walked but the stop; the refusal's row and decision",
       out == {"status": "refused", "why": "no room to turn (0.14 m to an obstacle, inf m to a drop)", "time_s": 0.0} and sent(nav) == [(0.0, 0.0)] and len(ref) == 1
-      and ref[0]["why"] == "no room to turn" and ref[0]["room_m"] == 0.14 and ref[0]["nearest_drop_m"] == math.inf and ref[0]["nearest_mm"] == 600
+      and ref[0]["why"] == "no room to turn" and ref[0]["room_m"] == 0.14 and ref[0]["nearest_drop_m"] is None and ref[0]["nearest_mm"] == 600
       and ref[0]["drops"] == [] and ref[0]["pose"] == [1.0, 2.5, 0.0] and len(ref[0]["blocked"]) == 42 and ref[0]["path"][-1] == [0.53, 2.53]
       and ref[0]["decision"] == {"rule": "refused", "reason": "no room to turn",
-                                 "values": {"room_m": 0.14, "min_room_m": 0.15, "nearest_drop_m": math.inf, "drop_clear_m": 0.3,
+                                 "values": {"room_m": 0.14, "min_room_m": 0.15, "nearest_drop_m": None, "drop_clear_m": 0.3,
                                             "edge_clear_m": 0.26, "nearest_mm": 600, "arc_clear_mm": 300, "time_s": 0.0}}, (out, sent(nav), ref[:1]))
 check("... and no tight pivot was logged", events(nav, "tight_pivot") == [])
 
@@ -315,7 +315,7 @@ check("0.16 m of room (over the tight 0.15, under the usual 0.17), no clear floo
       out["status"] == "timeout" and len(tp) == 1 and sent(nav)[:3] == [(0.0, 1.2)] * 3 and nav.locomotion.tight_spots[0][0] == (1.0, 2.5)
       and tp[0]["room_m"] == 0.16 and tp[0]["nearest_mm"] == 600 and tp[0]["pose"] == [1.0, 2.5, 0.0]
       and tp[0]["decision"] == {"rule": "tight_pivot", "reason": "no clear floor for an arc; pivoting while the room lasts",
-                                "values": {"room_m": 0.16, "min_room_m": 0.15, "nearest_drop_m": math.inf, "drop_clear_m": 0.3,
+                                "values": {"room_m": 0.16, "min_room_m": 0.15, "nearest_drop_m": None, "drop_clear_m": 0.3,
                                            "edge_clear_m": 0.26, "nearest_mm": 600, "arc_clear_mm": 300}}, (out, sent(nav)[:3], tp))
 # the duck's trapped inventory (2026-12-15): a tight pivot whose short way sweeps the nose across the nearest wall ends facing it
 nav = navigator(nearest_mm=600)
