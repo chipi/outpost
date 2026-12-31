@@ -39,6 +39,7 @@ PLACE_FAILS = 10            # polls in a row with no answer before a placement i
 PLACE_STALL_S = 540.0       # a placement that has not moved (its shown state, its host's progress step) for this long fails the run; never a bound on the total: the duck's up or place may take 12 restarts of 420 s. The referee gives up on the host service after 480 s with no step (navapi.PLACE_STALL_S), so its own answer is read first
 SEEN_WITHIN_M = 10.0        # a thing named in the live picture is no farther from the robot than this: past it the numbers are not a depth camera's
 POSE_WAIT_S = 0.4               # a picture taken just now waits this long for the navigator's next pose, which comes five times a second
+MAP_AGAIN_S = 10.0              # a map that could not be had for the camera's marks is asked for again after this
 ON_MAP_M = 0.1                  # chosen: what stands this near a wall or furniture of the map is that (a search of 2026-12-31: 7 wrong marks at 0.0 m, 35 right ones from 0.34 m)
 REMEMBERED_WITHIN_M = 0.3       # chosen: a thing that stands this near a remembered place is that thing (places came out 0.07 and 0.08 m off, 2026-12-31)
 LOOKED_FOR, LOOKED_FOR_MAX = re.compile(r"[^\W\d_][\w' -]{0,39}"), 20      # what a home calls a thing, as the camera process takes a name (outpost_perception.control)
@@ -63,6 +64,7 @@ class ActiveRun:
         self.id, self.goal, self.site_id = run_id, goal, site_id
         self.map: dict | None = None        # the map the run was given (`_map_choice`), and its grid once somebody watched the camera
         self.grid: dict | None = None
+        self.grid_at: float | None = None       # when the grid was asked for and could not be had
         self.pictures: set = set()      # the pictures of things asked for in this run
         self.assoc: dict = {}  # navigator object ids -> the site's (sites.merge_run_objects)
         self.decisions = 0
@@ -340,13 +342,17 @@ class MissionControl:
         if act is None or not act.map or act.map["mode"] == "live":
             return False
         if act.grid is None:
+            if act.grid_at is not None and self.clock() - act.grid_at < MAP_AGAIN_S:
+                return False
             try:
                 act.grid = self._scene_grid(rt) if act.map["mode"] == "scene" else self._stored_grid(act.site_id, act.map["id"])
-            except (_NoMap, ApiError):
-                act.grid = {}
+            except (_NoMap, ApiError, ValueError) as exc:
+                first, act.grid_at = act.grid_at is None, self.clock()
+                with rt.mutex:          # the run's decisions are numbered by the robot's own thread
+                    if first and rt.active is act:
+                        self._decision(rt, f"the camera's marks are not checked against the map, which could not be had: {exc}", {})
+                return False
         g = act.grid
-        if not g:
-            return False
         if place is None:
             return True
         res, n = g["resolution_m"], math.ceil(ON_MAP_M / g["resolution_m"])
