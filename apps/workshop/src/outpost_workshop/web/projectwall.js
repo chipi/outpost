@@ -120,7 +120,7 @@ export function wall(P, state, change) {
       h('div', { class: 'pw-txt' }, h('b', { title: at.scene }, `${shape?.family ? `${shape.family}, room` : 'Room'} ${numbers.get(at.scene)}`),
         h('p', null, `${who.label} ${did(at, who.score.runs_per_scene)}.`, cmp && theirs.has(at.scene) ? ` ${cmp.label} ${did(theirs.get(at.scene), cmp.score.runs_per_scene)}.` : ''),
         h('span', { class: 'pw-votes', role: 'img', 'aria-label': played.map(([d, x]) => `${d.label} ${did(x, d.score.runs_per_scene)}`).join(', ') }, played.map(([d, x]) => h('i', { 'data-mark': mark1(x, d.score.runs_per_scene), 'data-on': d.id === who.id, title: `${d.label}: ${did(x, d.score.runs_per_scene)}` }))),
-        h('p', { class: 'muted' }, reached ? `${reached} of ${played.length} reached this goal` : 'Nobody has reached this goal yet'),
+        h('p', { class: 'muted' }, reached ? `Reached at least once by ${reached} of ${played.length} drivers` : 'Nobody has reached this goal yet'),
         roomDrives({ pid: P.id, set, scene: at.scene, sides: [[who, at], ...(cmp && theirs.has(at.scene) ? [[cmp, theirs.get(at.scene)]] : [])] }))));
   }
 
@@ -135,7 +135,7 @@ export function wall(P, state, change) {
   }));
   roving(dock, '.pw-try', (b) => { b.focus(); b.click(); });
   const other = who.score && !who.score.comparable ? ' Played with another version of the software than what is used today, so the counts do not compare one to one.' : '';
-  const says = h('p', { class: 'pw-says', id: 'pw-says' }, who.change, /[.!?]$/.test(who.change) ? '' : '.', other ? h('span', { 'data-not-same': '' }, other) : null);
+  const says = h('p', { class: 'pw-says', id: 'pw-says' }, who.id === 'baseline' ? 'What drives today: ' : '', who.change, /[.!?]$/.test(who.change) ? '' : '.', other ? h('span', { 'data-not-same': '' }, other) : null);
   return { el: h('div', { id: 'pw' }, bar, says, advice({ P, set, who, base: drivers[0], change }), why?.el, body), dock };
 }
 

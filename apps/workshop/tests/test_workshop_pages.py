@@ -6624,7 +6624,7 @@ def projects_checks(browser, base, scratch):
         page.click(".pw-room[data-room=door-s1]")
         page.keyboard.press("ArrowRight")
         side = page.inner_text("#pw-room")
-        check(f"{tag}: a room opens large beside them with what both did, by click and by the arrow keys, and the address keeps it", "Doors, room 3" in side and "Used today did not get there. T1 reached the goal." in side and "1 of 2 reached this goal" in side
+        check(f"{tag}: a room opens large beside them with what both did, by click and by the arrow keys, and the address keeps it", "Doors, room 3" in side and "Used today did not get there. T1 reached the goal." in side and "Reached at least once by 1 of 2 drivers" in side
               and "room=door-s2" in page.url and page.evaluate("document.activeElement.dataset.room") == "door-s2", [side, page.url])
         page.reload()
         page.wait_for_selector("#pw-room")
