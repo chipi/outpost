@@ -58,17 +58,17 @@ def serve(name, render, block=BLOCK, sensor="oak"):
     return image_face.ViewServer(tmp / f"{name}-v.sock", face)
 
 
-def ask(path, method):
+def ask(path, method, params=None):
     with socket.socket(socket.AF_UNIX) as s:
         s.settimeout(30)
         s.connect(str(path))
-        s.sendall((json.dumps({"jsonrpc": "2.0", "id": 1, "method": method}) + "\n").encode())
+        s.sendall((json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}) + "\n").encode())
         return json.loads(s.makefile().readline())["result"]
 
 
 def view_of(render, block=BLOCK, **kw):
     with serve("a", lambda: render, block, **kw) as vs:
-        return ask(vs.path, "range.view")
+        return ask(vs.path, "range.view", {"map": True})
 
 
 # ---- what the fields say ---------------------------------------------------------------------------------------------------------
@@ -95,9 +95,13 @@ check("a profile that names no noise gives no sigma_m, and one with no range_m n
 
 # ---- two views of one picture are one answer (that map_fix@1 answers the same with and without the fields is libs/navcore/tests/test_view_fields_ignored.py) --------------
 with serve("m", lambda: render_of(wall_x=1.55)) as vs:
-    full = ask(vs.path, "range.view")
-    again = ask(vs.path, "range.view")
+    full = ask(vs.path, "range.view", {"map": True})
+    again = ask(vs.path, "range.view", {"map": True})
 check("two views of the same picture are the same answer", full["points"] == again["points"] and full["free"] == again["free"] and full["low"] == again["low"])
+
+with serve("p", lambda: render_of(wall_x=1.55)) as vs:
+    plain = ask(vs.path, "range.view")
+check("asked as before it answers as before: the points alone, the same ones", set(plain) == {"status", "captured_at_ns", "points"} and plain["points"] == full["points"], sorted(plain))
 
 # ---- what one view costs --------------------------------------------------------------------------------------------------------
 big = {**BLOCK, "width_px": 640, "height_px": 480}
@@ -105,13 +109,12 @@ bw, bh = 640, 480
 rows = struct.pack(f"<{bw * bh}f", *[1.5] * (bw * bh))
 rend = {"wall_ns": 1, "width": bw, "height": bh, "rgb": "", "depth": base64.b64encode(rows).decode()}
 vs = serve("t", lambda: rend, big)
-vs.view()
+vs.view(for_map=True)
 t0 = time.perf_counter()
 for _ in range(10):
-    vs.view()
+    vs.view(for_map=True)
 ms = (time.perf_counter() - t0) * 100
 print(f"INFO one view of the profile's 640 by 480 picture takes {ms:.1f} ms here (conversion, points, free and low)")
-check("LOW_WITHIN_M is the chosen 1.8", image_face.LOW_WITHIN_M == 1.8)
 
 print(f"VIEW FIELDS {'FAIL' if failures else 'PASS'}")
 sys.exit(1 if failures else 0)

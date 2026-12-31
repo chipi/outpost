@@ -61,6 +61,7 @@ from navcore.client import LeaseLost, Rpc
 from navcore.clock import current, thread, time
 from navcore.decision import decision
 from navcore.explorer import Explorer
+from navcore.home_explorer import HomeExplorer
 from navcore.frames import compose, move_grid
 from navcore.grid import LETHAL_COST, EmptyMap, clearance, plan
 from navcore.guardrails import ROBOT_SIDE, Guard, RobotSide
@@ -572,7 +573,7 @@ class GoalRun:
         return state, reason, result
 
     def _explorer(self) -> Explorer:
-        self.explorer = Explorer(self.nav, self.out)
+        self.explorer = (HomeExplorer if getattr(self.nav.localisation, "draws_own", False) else Explorer)(self.nav, self.out)
         return self.explorer
 
     def _ended_by(self, ex: Explorer) -> str | None:
@@ -581,6 +582,8 @@ class GoalRun:
             return "no_frontier_left"
         if "trapped" in kinds:
             return "trapped"
+        if "lost_place" in kinds:
+            return "lost_place"
         return "budget"
 
     def _coverage(self, ex: Explorer, ended_by: str) -> dict:
@@ -648,6 +651,8 @@ class GoalRun:
         ended = self._ended_by(ex)
         if ended == "trapped":
             return "failed", "the robot was trapped", None
+        if ended == "lost_place":
+            return "failed", next(e["why"] for e in ex.events if e.get("event") == "lost_place"), self._coverage(ex, ended)
         return "done", None, self._coverage(ex, ended)
 
     def _do_inventory(self) -> tuple:

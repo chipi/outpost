@@ -52,6 +52,12 @@ check("a profile with both, not live: the known-map localisation, and the set ha
       type(plugins.load(sim["both"])["localisation"]) is DeadReckoning and "localisation_live" not in plugins.load(sim["both"]))
 check("... live: the second one, in place of the first", type(plugins.load(sim["both"], live=True)["localisation"]) is OwnMap and "localisation_live" not in plugins.load(sim["both"], live=True))
 check("a profile whose own localisation is own_map@1 runs it, live or not", all(type(plugins.load(sim["only_live"], live=v)["localisation"]) is OwnMap for v in (False, True)))
+standing = json.loads(json.dumps(both))
+standing.setdefault("localisation", {})["rest"] = {"every_s": 45.0, "hold_s": 3.0}
+standing["localisation"].setdefault("provenance", {}).update({"rest.every_s": "chosen", "rest.hold_s": "chosen"})
+(tmp / "standing.json").write_text(json.dumps(standing))
+check("the profile may say how often and how long it stands so that its gyro learns, and own_map@1 reads it", plugins.load(profiles.load_profile(tmp / "standing.json", "sim"), live=True)["localisation"].rest == (45.0, 3.0)
+      and plugins.load(sim["both"], live=True)["localisation"].rest is None)
 check("the core's kit loads the live localisation only when asked", type(generic.kit(sim["both"]).load_plugins(sim["both"])["localisation"]) is DeadReckoning
       and type(generic.kit(sim["both"], True).load_plugins(sim["both"])["localisation"]) is OwnMap)
 check("the kit's joints are the profile's whether live or not", generic.kit(sim["both"], True).joints == generic.kit(sim["both"]).joints)

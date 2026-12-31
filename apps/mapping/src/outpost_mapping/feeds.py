@@ -54,7 +54,7 @@ class Views(threading.Thread):
         try:
             if self._rpc is None:
                 self._rpc = jsonrpc.Client(self.path, timeout=5.0)
-            got = self._rpc.call("range.view")
+            got = self._rpc.call("range.view", {"map": True})
         except Exception as exc:                                    # noqa: BLE001 - a view that does not come leaves the mapper with the odometry
             self._rpc = None
             self._once(f"the view socket: {type(exc).__name__}: {exc}")

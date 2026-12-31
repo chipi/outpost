@@ -223,7 +223,7 @@ class _Unclipped:
 class ViewServer(ImageServer):
     """`range.view` on a socket of its own, the navigator's (map_fix@1): the same render as a planar view of distances (runfile.depthslice) and never a picture, so the navigator never
     needs the image socket, which the perception process and the simulated camera's reader hold (RFC-0053 Q15). `{status: "answer", captured_at_ns, points: [[x, y], ...]}` in the robot's frame, metres, or `{status: "unavailable", reason}`.
-    Beside `points` (all that map_fix@1 reads) it says what a mapper needs (RFC-0069): `free` (end points of the columns whose ray met nothing up to the profile's `range_m`), `low` and `low_clear` (depthslice.low: what lies lower than the band within LOW_WITHIN_M,
+    Asked with `{map: true}` it says beside `points` what a robot that draws its own map needs (RFC-0069), which costs time no other robot pays: `free` (end points of the columns whose ray met nothing up to the profile's `range_m`), `low` and `low_clear` (depthslice.low: what lies lower than the band within LOW_WITHIN_M,
     and how far the floor was seen clear in the other columns), `origin` [x, y, z] (the mount), `sensor` (its id), `sigma_m` (the profile's `noise.range_sd_m`, when it names one) and `field` {fov_rad, near_m, far_m}; `free` and `field` only when the profile names `range_m`. It takes its turn at the
     gate with the image face it stands beside: the spacing is the gate's, whoever asks."""
 
@@ -235,27 +235,31 @@ class ViewServer(ImageServer):
         if method == "hello":
             return {"name": "sim-range-view", "version": 1, "contract": VIEW_CONTRACT, "methods": ["range.view"]}
         if method == "range.view":
-            return self.view()
+            return self.view(for_map=p.get("map") is True)
         raise jsonrpc.UnknownMethod(method)
 
-    def view(self) -> dict:
+    def view(self, for_map: bool = False) -> dict:
         if self.block is None:
             return {"status": "unavailable", "reason": "no_camera"}
         try:
             r = self._beside.rendered()
             raw = depth_mm(base64.b64decode(r["depth"]), float(self.block.get("range_min_m", 0.0)), float(self.block.get("range_m", float("inf"))))
             values = struct.unpack(f"<{r['width'] * r['height']}H", raw)
-            mount, far = self.block["mount"], self.block.get("range_m")
-            low, clear = depthslice.low(values, r["width"], r["height"], self.k, mount, LOW_WITHIN_M)
-            return {"status": "answer", "captured_at_ns": int(r["wall_ns"]),
-                    "points": depthslice.points(values, r["width"], r["height"], self.k, mount),
-                    **({"free": depthslice.free(_Unclipped(base64.b64decode(r["depth"]), float(far)), r["width"], r["height"], self.k, mount, float(far))} if far is not None else {}),
-                    "low": low, "low_clear": clear,
-                    "origin": [mount["x_m"], mount["y_m"], mount["z_m"]], "sensor": self.sensor,
-                    **({"sigma_m": float(sd)} if isinstance(sd := (self.block.get("noise") or {}).get("range_sd_m"), (int, float)) and not isinstance(sd, bool) and sd > 0 else {}),
-                    **({"field": {"fov_rad": math.radians(self.k["hfov_deg"]), "near_m": float(self.block.get("range_min_m", 0.0)), "far_m": float(far)}} if far is not None else {})}
+            out = {"status": "answer", "captured_at_ns": int(r["wall_ns"]), "points": depthslice.points(values, r["width"], r["height"], self.k, self.block["mount"])}
+            return {**out, **self._for_a_map(r, values)} if for_map else out
         except (LookupError, OSError, RuntimeError, ValueError, TypeError, struct.error):
             return {"status": "unavailable", "reason": "render_failed"}
+
+    def _for_a_map(self, r: dict, values) -> dict:
+        w, h, mount, far, sd = r["width"], r["height"], self.block["mount"], self.block.get("range_m"), (self.block.get("noise") or {}).get("range_sd_m")
+        low, clear = depthslice.low(values, w, h, self.k, mount, LOW_WITHIN_M)
+        out = {"low": low, "low_clear": clear, "origin": [mount["x_m"], mount["y_m"], mount["z_m"]], "sensor": self.sensor}
+        if far is not None:
+            out["free"] = depthslice.free(_Unclipped(base64.b64decode(r["depth"]), float(far)), w, h, self.k, mount, float(far))
+            out["field"] = {"fov_rad": math.radians(self.k["hfov_deg"]), "near_m": float(self.block.get("range_min_m", 0.0)), "far_m": float(far)}
+        if isinstance(sd, (int, float)) and not isinstance(sd, bool) and sd > 0:
+            out["sigma_m"] = float(sd)
+        return out
 
 
 def main() -> None:

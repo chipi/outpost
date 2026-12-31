@@ -681,8 +681,9 @@ is not in this tree.
   restarts the navigator and the process and answers `by_hand` with `new_map: true`. `new_map` is
   true or false (`bad_place` otherwise), and `bad_place` when no map is being drawn. There is no way
   yet to leave a map on a real robot but a restart of the referee.
-- **`range.view`** (the view socket) adds to `points`: `free`, `low`, `low_clear`, `origin`,
-  `sensor`, `sigma_m` and `field {fov_rad, near_m, far_m}`; see "The launch argument `--view`".
+- **`range.view`** (the view socket) asked with `{map: true}` adds to `points`: `free`, `low`,
+  `low_clear`, `origin`, `sensor`, `sigma_m` and `field {fov_rad, near_m, far_m}`; see "The launch
+  argument `--view`". Asked without, it answers as before.
 
 ## 1.16: `budget.usd` and `progress.spend`, what a goal may cost and what it did
 
@@ -716,7 +717,8 @@ navigator with `--view <socket>`, the host's `<robot>-view.sock`. It answers one
 `range.view`: the depth picture as a flat view of distances in the robot's frame, `{status:
 "answer", captured_at_ns, points: [[x, y], ...]}`, or `{status: "unavailable", reason}` with
 `no_camera` or `render_failed`.
-(1.18) The answer also says what a mapper needs, all additive and none read by `map_fix@1`: `free`
+(1.18) Asked with `{map: true}`, by the mapping process and by a navigator that draws its own map,
+the answer also says what these need: `free`
 (end points of the columns whose ray met nothing up to the profile's `range_m`), `low` and
 `low_clear` (what lies lower than the band within 1.8 m, and how far the floor was seen clear in the
 other columns), `origin` [x, y, z], `sensor`, `sigma_m` (when the profile names `noise.range_sd_m`)
