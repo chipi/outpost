@@ -735,6 +735,36 @@ def file_logs(path):
     return out, stats.message_start_time, stats.message_end_time
 
 
+def with_gap(path, out, at_s=1.0, tail_s=0.8, longer_s=2.0):
+    """The recording's first `at_s` and its last `tail_s`, `longer_s` further apart than they were: what a reader that stood still while it recorded leaves (main's run 52936664074)."""
+    from mcap.reader import make_reader
+    from mcap.writer import Writer
+
+    with open(path, "rb") as f, open(out, "wb") as g:
+        reader, writer = make_reader(f), Writer(g)
+        writer.start()
+        stats, schemas, channels = reader.get_summary().statistics, {}, {}
+        for schema, channel, m in reader.iter_messages():
+            early = m.log_time - stats.message_start_time <= at_s * 1e9
+            if not early and stats.message_end_time - m.log_time > tail_s * 1e9:
+                continue
+            if schema.id not in schemas:
+                schemas[schema.id] = writer.register_schema(schema.name, schema.encoding, schema.data)
+            if channel.id not in channels:
+                channels[channel.id] = writer.register_channel(channel.topic, channel.message_encoding, schemas[schema.id], dict(channel.metadata))
+            later = 0 if early else int(longer_s * 1e9)
+            writer.add_message(channels[channel.id], m.log_time + later, m.data, m.publish_time + later, m.sequence)
+        for m in reader.iter_metadata():
+            writer.add_metadata(m.name, dict(m.metadata))
+        writer.finish()
+    return out
+
+
+def longest_gap_s(path):
+    times = sorted(t for logs in file_logs(path)[0].values() for t in logs)
+    return max(b - a for a, b in zip(times, times[1:])) / 1e9
+
+
 def streams_table():
     """runfile.sensors.STREAMS, read as text: outpost_sensor may not import runfile (check_boundaries)."""
     tree = ast.parse((Path(__file__).resolve().parents[2] / "runfile" / "src" / "runfile" / "sensors.py").read_text())
@@ -797,6 +827,8 @@ def run_checks(browser, control, det_recordings, every):
     seam.call("record.stop")
     seam.close()
     (path,) = set(det_recordings.glob("cam-*.mcap")) - before
+    if (gap := longest_gap_s(path)) > 1.0:
+        print(f"NOTE the fake camera's recording holds nothing for {gap:.2f} s: the reader stood still while it recorded")
     table = streams_table()
     written = every / "every-stream.mcap"
     subprocess.run([str(VENV_BIN / "python"), str(SENSOR / "tests" / "write_every_stream.py"), str(written), json.dumps(table)], check=True, capture_output=True, text=True)
@@ -805,6 +837,8 @@ def run_checks(browser, control, det_recordings, every):
     try:
         stub.add("workshop/bench/replay", path)
         stub.add("workshop/bench/growing", path, live=True, step_s=1.0, delay_s=0.3)
+        gapped = with_gap(path, every / "gapped.mcap")
+        stub.add("workshop/bench/gapped", gapped, live=True, step_s=1.0, delay_s=0.3)
         stub.add("workshop/bench/every", written)
         stub.add("workshop/bench/noparts", path, parts=[])
         stub.add("workshop/bench/early", path, lead_ns=1_040_000_000)
@@ -812,6 +846,7 @@ def run_checks(browser, control, det_recordings, every):
         run_play_checks(browser, stub, "workshop/bench/replay", path)
         run_prefix_checks(browser, stub, "workshop/bench/replay")
         run_live_checks(browser, stub, "workshop/bench/growing", path)
+        run_live_checks(browser, stub, "workshop/bench/gapped", gapped)
         run_every_checks(browser, stub, "workshop/bench/every", table)
         run_noparts_checks(browser, stub, "workshop/bench/noparts")
         run_early_start_checks(browser, stub, "workshop/bench/early", path)
