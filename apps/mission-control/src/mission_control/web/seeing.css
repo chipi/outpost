@@ -13,6 +13,10 @@
 .see .vw-panel[data-rank="1"] > .vw-stage { max-width: calc((100vh - 220px) * 4 / 3); border-radius: 12px; background: var(--photo-ground); }
 .see [data-see="known"] { --see: var(--photo-ok); }
 .see [data-see="new"] { --see: var(--photo-info); }
+.see [data-see="unknown"] { --see: var(--photo-warn); }
+.see-box[data-see="unknown"], .see-chip[data-see="unknown"]::before { border-style: dashed; }
+.see-chip.plain::before { content: none; }
+.see-say { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
 .see-sw { display: flex; gap: var(--sp-2); align-items: center; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
 .see-sw > span { position: relative; width: 36px; height: 20px; border-radius: 10px; background: var(--control-track); transition: background .15s; }
 .see-sw > span::after { content: ""; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--control-knob); transition: left .15s; }

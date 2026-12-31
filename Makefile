@@ -528,7 +528,7 @@ sync-perception: ## Create/refresh the perception process's venv (apps/perceptio
 	@cd apps/perception && uv sync --frozen --quiet && echo "sync-perception PASS"
 
 test-perception: sync-perception ## The perception process (apps/perception, RFC-0053 step c3): the conversion, the asks and every result row, the recording, and the program end to end against a stand-in image socket and the gateway's fake provider (no render, no real model)
-	@for t in test_convert test_ask test_look test_record test_seam test_serve rehearsal/test_blob rehearsal/test_rehearsal rehearsal/test_mutations rehearsal/test_c9_stop; do \
+	@for t in test_convert test_ask test_look test_stands test_record test_seam test_serve rehearsal/test_blob rehearsal/test_rehearsal rehearsal/test_mutations rehearsal/test_c9_stop; do \
 	  log=$$(mktemp); \
 	  if (cd apps/perception && uv run --frozen python tests/$$t.py) >$$log 2>&1; then echo "PASS apps/perception/tests/$$t.py"; \
 	  else echo "FAIL apps/perception/tests/$$t.py"; cat $$log; rm -f $$log; echo "test-perception FAIL"; exit 1; fi; rm -f $$log; \

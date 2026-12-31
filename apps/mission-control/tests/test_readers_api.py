@@ -222,8 +222,11 @@ try:
     rt.navigator.pose_at = lambda ns: {"x": 3.0, "y": 1.0, "yaw": math.pi / 2} if ns == 7 else None
     rt.navigator.reply = {"status": "answer", "boxes": [{**BOX, "at": [1.0, 0.5]}, BOX], "captured_at_ns": 7}
     check("a box with a distance has its place in the home, when the robot's own was known at the picture", [q.get("place") for q in call(f"/robots/{NXT}/seen")[1]["boxes"]] == [[2.5, 2.0], None])
-    rt.navigator.reply = {**rt.navigator.reply, "captured_at_ns": 8}
-    check("... and none when it was not", all("place" not in q for q in call(f"/robots/{NXT}/seen")[1]["boxes"]))
+    rt.navigator.reply = {"status": "no_model", "boxes": [], "standing": {"captured_at_ns": 7, "width": 640, "height": 480, "boxes": [{"at": [-0.6, 2.05], "x0": 1}, {"at": [1.0, 0.5], "x0": 2}, {"at": [5.0, 0.5], "x0": 3}]}}
+    there = call(f"/robots/{NXT}/seen")[1]["standing"]["boxes"]
+    check("what stands at a remembered place has that thing's name, and what stands elsewhere has none", [q.get("known") for q in there] == ["red cube", None, None] and there[1]["place"] == [2.5, 2.0], there)
+    rt.navigator.reply = {"status": "answer", "boxes": [{**BOX, "at": [1.0, 0.5]}, BOX], "captured_at_ns": 8}
+    check("a box has no place when the robot's own was not known", all("place" not in q for q in call(f"/robots/{NXT}/seen")[1]["boxes"]))
     st, b = post({"label": "ball", "at": [1.0, 0.5], "captured_at_ns": 8})
     check("a picture taken when the robot's place was not known: refused in words, and nothing is remembered", st == 409 and b["error"]["code"] == "no_place" and mc.sites.objects("seen") == before, b)
     check("a robot whose profile says nothing of how exact its places are: refused, as its own sightings are", post({"label": "ball", "at": [1.0, 0.5], "captured_at_ns": 7})[1]["error"]["code"] == "no_error_budget")

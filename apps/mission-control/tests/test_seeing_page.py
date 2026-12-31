@@ -132,7 +132,7 @@ try:
         check("the viewer's own boxes are not drawn a second time", page.evaluate("[...document.querySelectorAll('#rp-camera .vw-overlay')].every((e) => getComputedStyle(e).display === 'none')"))
         side = page.locator("#rp-camera .see-side").inner_text()
         check("the list beside it says the same in words", side.count("This home remembers one") == 2 and side.count("Not in this home's memory yet") == 1, side)
-        check("the counts are on the filters", page.locator(".see-chip").all_inner_texts() == ["Known 2", "New here 1"], page.locator(".see-chip").all_inner_texts())
+        check("the counts are on the filters", page.locator(".see-chip:visible").all_inner_texts() == ["Known 2", "New here 1"], page.locator(".see-chip:visible").all_inner_texts())
         page.click(".see-chip[data-see=known]")
         check("a filter hides its boxes and keeps its count", [b["see"] for b in boxes(page)] == ["new"] and page.locator(".see-chip").first.inner_text() == "Known 2", boxes(page))
         page.click(".see-chip[data-see=known]")
@@ -160,7 +160,7 @@ try:
           window.fetch = (url, ...rest) => { if (!String(url).endsWith("/seen")) return real(url, ...rest);
             __seen.asks += 1;
             const t = window.__mc.camera() && window.__mc.camera().colourDeviceTime();
-            return Promise.resolve(new Response(JSON.stringify({ ...__seen.doc, captured_at_ns: (t || 0) * 1e9 }), { status: 200, headers: { "Content-Type": "application/json" } })); };"""
+            return Promise.resolve(new Response(JSON.stringify({ ...__seen.doc, captured_at_ns: (t || 0) * 1e9, ...(__seen.doc.standing ? { standing: { ...__seen.doc.standing, captured_at_ns: (t || 0) * 1e9 } } : {}) }), { status: 200, headers: { "Content-Type": "application/json" } })); };"""
         answers = lambda doc: page.evaluate("(d) => { __seen.doc = d; }", {"ok": True, **doc})
         asks = lambda: page.evaluate("__seen.asks")
 
@@ -214,6 +214,27 @@ try:
         page.wait_for_function("!document.querySelector('.see-pop') && document.querySelector('.see-past').hidden")
         kept = [(o["note"]["is"]["value"], o["x"], o["y"]) for o in mc.sites.objects("home") if o["kind"] == "teddy"]
         check("... and remembers it where it stood, and it leaves the list", kept == [("Bear", 2.2, 1.1)], kept)
+        # what stands there and nobody named: no model is needed for it
+        STANDS = {"distance_m": 1.4, "at": [1.5, -0.2], "wide_m": 0.1, "high_m": 0.1, "y0": 0.4, "y1": 0.6}
+        standing = lambda *b: answers({"status": "no_model", "boxes": [], "standing": {"width": 1, "height": 1, "boxes": list(b)}})
+        standing({**STANDS, "x0": 0.1, "x1": 0.25, "known": "tea cup"}, {**STANDS, "x0": 0.5, "x1": 0.65})
+        page.wait_for_function(f"document.querySelectorAll('{LAYER}').length === 2")
+        check("what stands at a remembered place has its name in green; what nobody named is Unknown, dashed and in a third colour", sorted((b["text"], b["see"]) for b in boxes(page)) == [("Tea cup 1.4 m", "known"), ("Unknown 1.4 m", "unknown")]
+              and page.evaluate("getComputedStyle(document.querySelector('.see-box[data-see=unknown]')).borderTopStyle") == "dashed" and page.locator(".see-chip:visible").all_inner_texts() == ["Known 1", "New here 0", "Unknown 1"], boxes(page))
+        page.click(".see-box[data-see=unknown]")
+        check("a click asks what it is, with nothing filled in", "What is this?" in page.locator(".see-pop").inner_text() and page.locator(".see-pop input").input_value() == "", page.locator(".see-pop").inner_text())
+        page.click(".see-pop .see-say button >> nth=1")
+        check("a suggestion fills the name", page.locator(".see-pop input").input_value() == "Shoe")
+        page.fill(".see-pop input", "Red vase")
+        if os.environ.get("SEE_SHOTS"):
+            page.locator("#rp-camera").screenshot(path=os.environ["SEE_SHOTS"] + "/unknown.png")
+        page.click(".see-pop button[type=submit]")
+        page.wait_for_function("!document.querySelector('.see-pop')")
+        kept = [(o["kind"], o["x"], o["y"]) for o in mc.sites.objects("home") if o["kind"] == "red_vase"]
+        check("... and it is remembered under it, where it stands", kept == [("red_vase", 2.5, 0.8)], kept)
+        answers({"status": "answer", "model": "m", "width": 1, "height": 1, "boxes": [{**BOX, "label": "cone", "x0": 0.5, "x1": 0.65}], "standing": {"width": 1, "height": 1, "boxes": [{**STANDS, "x0": 0.5, "x1": 0.65}]}})
+        page.wait_for_function(f"[...document.querySelectorAll('{LAYER}')].some((e) => e.textContent.startsWith('Cone'))")
+        check("a thing that is both named and standing there is one box, the named one", len(boxes(page)) == 1, boxes(page))
         page.evaluate("(d) => { __seen.doc = d; }", {"ok": True, "status": "answer", "model": "m", "width": 1, "height": 1, "boxes": [{**BOX, "label": n, "at": [1.2, 0.1], "place": [i, 0.0]} for i, n in enumerate(("cone", "can", "cat", "shoe", "duck", "car"))]})
         page.wait_for_function(f"document.querySelectorAll('{LAYER}').length === 6")
         answers({"status": "answer", "model": "m", "width": 1, "height": 1, "boxes": []})

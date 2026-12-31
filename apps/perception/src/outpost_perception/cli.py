@@ -73,10 +73,13 @@ def build(args, registry, key, gateway=None, look_gateway=None):
 
     looks = getattr(args, "look_model", None)
     seeing = None
-    if looks and clock is None:         # a stepped run's clock stands still while a model works: nobody watches one
-        reg = gatewayconf.registry(args.gateway_base, looks, args.look_coords)
-        check_size(cfg, reg, "vision.detect")
-        seeing = look.Look(cfg, args.image_socket, look_gateway or gatewayconf.gateway_for(reg), key, looks, say=asker._say)
+    if clock is None:                   # a stepped run's clock stands still while a model works: nobody watches one
+        if looks:
+            reg = gatewayconf.registry(args.gateway_base, looks, args.look_coords)
+            check_size(cfg, reg, "vision.detect")
+            seeing = look.Look(cfg, args.image_socket, look_gateway or gatewayconf.gateway_for(reg), key, looks, say=asker._say)
+        else:
+            seeing = look.Look(cfg, args.image_socket)
 
     def make_loop(max_s, max_usd=None, names=()):
         asker.begin(max_s, max_usd, names)
@@ -136,7 +139,7 @@ def main(argv=None) -> None:
     s.add_argument("--gateway-base", help="the installation's gateway.base_url")
     s.add_argument("--model", help="the alias of the model this process asks (the installation's first gateway alias)")
     s.add_argument("--coords", help="that alias's coordinate convention: pixels, xy1000 or yx1000")
-    s.add_argument("--look-model", help="the alias of a free model that names what the camera sees for a person who watches (look.py); none: nothing does")
+    s.add_argument("--look-model", help="the alias of a free model that names what the camera sees for a person who watches (look.py); none: what stands there is marked, and not named")
     s.add_argument("--look-coords", help="that alias's coordinate convention for a box")
     s.add_argument("--stand-in", action="store_true", help="the gateway is a test's fake (the installation's gateway.stand_in): every recording says so, and its run is never labelled live")
     s.add_argument("--free", action="store_true", help="the installation says this model costs nothing (gateway.free): a reply that names no price counts as 0 against the goal's spending limit, not at the assumed price")

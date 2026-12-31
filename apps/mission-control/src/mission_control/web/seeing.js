@@ -5,12 +5,14 @@
 // after the picture. That list is this page's alone.
 import { follower } from "./follow.js";
 
-const WORDS = { known: "Known", new: "New here" };
+// Orange: something stands there that nobody has named (`standing`, from the distance picture, no model); one at a remembered place has that thing's name.
+const WORDS = { known: "Known", new: "New here", unknown: "Unknown" };
+const SUGGESTED = ["Mug", "Shoe", "Toy"];
 const CALLED = { cup: "mug", "sports ball": "ball", "teddy bear": "teddy" };      // a recognition list's word for what the lab's things are called
 const STALE_S = 3, EVERY_MS = 200, CROP = 52;
 const PAST_S = 300, PAST_MAX = 5, SAME_M = 0.3;      // chosen: how long and how many things that left the view are kept, and how near two of one name are one thing
 const SHOT_W = 320, SHOTS_S = 15, PHOTO = 132;       // the pictures of the last seconds, small: a thing is shown as it was in the picture the model saw
-const ASK_MS = 1000, ASKED_STALE_S = 12;       // how often a connected visual AI is asked for its latest answer; how old that may get, its boxes followed from picture to picture meanwhile
+const ASK_MS = 1000, ASKED_STALE_S = 12, STANDS_STALE_S = 4;       // how often a connected visual AI is asked for its latest answer; how old that may get, its boxes followed from picture to picture meanwhile
 
 export const nameOf = (label) => { const n = String(label).trim().toLowerCase().replace(/_/g, " "); return CALLED[n] || n; };
 
@@ -28,8 +30,8 @@ export function named(boxes, things) {
 
 // `ask`: what a connected visual AI says it sees (`GET /robots/{id}/seen`), for a camera that names nothing itself; asked only while this panel is open, the switch is on and the page is in view
 export function mount(box, viewer, { h, things, ask = null, remember = null, page = null }) {
-  const S = { pop: null, on: true, show: { known: true, new: true }, drawn: 0, said: null, asking: false, past: [], shots: [], nth: 0 };
-  const F = follower();
+  const S = { pop: null, on: true, show: { known: true, new: true, unknown: true }, drawn: 0, said: null, asking: false, past: [], shots: [], nth: 0 };
+  const F = follower(), G = follower();
   const own = () => { const d = viewer.detections(); return d && d.seen ? d : null; };
   async function look() {
     if (!ask || S.asking || !S.on || own() || document.hidden || !viewer.colourCanvas()) return;
@@ -38,6 +40,8 @@ export function mount(box, viewer, { h, things, ask = null, remember = null, pag
       S.said = await ask();
       if (S.said.status === "answer") F.answered(S.said.captured_at_ns / 1e9, S.said.boxes.map((b) => ({ ...b, captured_at_ns: S.said.captured_at_ns })), S.said.width, S.said.height);
       if (S.said.status === "answer") passed(S.said);
+      const st = S.said.standing;
+      if (st) G.answered(st.captured_at_ns / 1e9, st.boxes.map((b) => ({ ...b, captured_at_ns: st.captured_at_ns })), st.width, st.height);
     } catch (e) { S.said = { status: "unavailable", reason: "failed" }; }
     finally { S.asking = false; }
   }
@@ -71,6 +75,15 @@ export function mount(box, viewer, { h, things, ask = null, remember = null, pag
   box.classList.add("see");
   box.prepend(bar);
   box.append(side);
+  const within = (a, b) => { const x = (a.x0 + a.x1) / 2, y = (a.y0 + a.y1) / 2; return x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1; }, same = (a, b) => within(a, b) || within(b, a);
+  // what stands there beside what is named: a thing both see is one, by its remembered name when it has one
+  function joined(named, standing) {
+    const st = [...standing].sort((a, b) => a.x0 - b.x0).map((b, i) => (b.known
+      ? { ...b, key: `stands#${i}`, name: b.known[0].toUpperCase() + b.known.slice(1), state: "known", says: "This home remembers it here" }
+      : { ...b, key: `stands#${i}`, name: "Unknown", state: "unknown", says: "Something stands here. Click to name it" }));
+    const kept = named.filter((n) => n.state === "known" || !st.some((q) => q.state === "known" && same(n, q)));
+    return [...kept, ...st.filter((q) => !kept.some((n) => same(n, q)))];
+  }
   const close = () => { if (!S.pop) return; const { from, el } = S.pop, inside = el.contains(document.activeElement); el.remove(); S.pop = null; paint(false); if (inside && from.isConnected) from.focus(); };
   // the thing as it was when it was clicked: its box moves on, and what is remembered is what the person pointed at
   function open(r, from) {
@@ -78,20 +91,20 @@ export function mount(box, viewer, { h, things, ask = null, remember = null, pag
     close();
     if (again) return;
     const button = (text, props = {}) => h("button", { type: "button", class: "btn", ...props }, text), shut = button("Close", { onclick: close });
-    const el = h("div", { class: "see-pop", role: "dialog", "aria-label": r.name, "data-see": r.state, onkeydown: (e) => { if (e.key === "Escape") close(); } }, h("h4", null, r.name));
+    const el = h("div", { class: "see-pop", role: "dialog", "aria-label": r.state === "unknown" ? "What is this?" : r.name, "data-see": r.state, onkeydown: (e) => { if (e.key === "Escape") close(); } }, h("h4", null, r.state === "unknown" ? "What is this?" : r.name));
     if (r.past) { r.cut.setAttribute("aria-hidden", "true"); el.classList.add("past"); el.prepend(r.cut); }
-    const able = r.state === "new" && remember && r.at && r.captured_at_ns;
+    const able = r.state !== "known" && remember && r.at && r.captured_at_ns;
     if (!able) el.append(h("p", null, r.state === "known" ? `${r.says}.` : "Recognised, but not in this home's memory yet. It has no distance here, so it cannot be remembered from this picture."),
       h("div", { class: "row" }, r.state === "known" && page ? h("a", { class: "btn", href: page() }, "What the robot knows") : null, shut));
     else {
-      const field = h("input", { type: "text", value: r.name, maxlength: 40, "aria-label": "What is it?", required: true }), wrong = h("p", { class: "see-wrong", role: "alert", hidden: true }), go = button("Remember it", { type: "submit", class: "btn primary" });
-      el.append(h("p", null, r.past ? `Seen ${ago(r)}, ${r.distance_m.toFixed(1)} m from the robot. Change the name if it is something else.` : "Recognised, but not in this home's memory yet. Change the name if it is something else."), h("form", { onsubmit: async (e) => {
+      const field = h("input", { type: "text", value: r.state === "unknown" ? "" : r.name, placeholder: "Type a name", maxlength: 40, "aria-label": "What is it?", required: true }), wrong = h("p", { class: "see-wrong", role: "alert", hidden: true }), go = button("Remember it", { type: "submit", class: "btn primary" });
+      el.append(h("p", null, r.state === "unknown" ? "Something stands here, and nobody has named it." : r.past ? `Seen ${ago(r)}, ${r.distance_m.toFixed(1)} m from the robot. Change the name if it is something else.` : "Recognised, but not in this home's memory yet. Change the name if it is something else."), h("form", { onsubmit: async (e) => {
         e.preventDefault();
         go.disabled = true;
         wrong.hidden = true;
-        try { await remember({ label: r.label, at: r.at, captured_at_ns: r.captured_at_ns, name: field.value.trim() }); S.past = S.past.filter((p) => p.captured_at_ns !== r.captured_at_ns || p.label !== r.label); close(); }
+        try { await remember({ label: r.label || field.value.trim().toLowerCase(), at: r.at, captured_at_ns: r.captured_at_ns, name: field.value.trim() }); S.past = S.past.filter((p) => p.captured_at_ns !== r.captured_at_ns || p.label !== r.label); close(); }
         catch (x) { wrong.textContent = x.message; wrong.hidden = false; go.disabled = false; }
-      } }, field, wrong, h("div", { class: "row" }, go, shut)));
+      } }, field, r.state === "unknown" ? h("div", { class: "see-say" }, ...SUGGESTED.map((w) => h("button", { type: "button", class: "see-chip plain", onclick: () => { field.value = w; field.focus(); } }, w))) : null, wrong, h("div", { class: "row" }, go, shut)));
     }
     S.pop = { key: r.key, past: r.past, from, el };
     const d = viewer.colourCanvas(), right = r.x1 > 0.68 * d.width;
@@ -111,7 +124,7 @@ export function mount(box, viewer, { h, things, ask = null, remember = null, pag
 
   function paint(crops) {
     const mine = own(), picture = viewer.colourCanvas(), asked = !mine && S.said && S.said.status !== "off", can = Boolean(mine || asked);
-    if (asked && picture) { F.picture(picture, viewer.colourDeviceTime()); shot(picture, viewer.colourDeviceTime()); }
+    if (asked && picture) { F.picture(picture, viewer.colourDeviceTime()); G.picture(picture, viewer.colourDeviceTime()); shot(picture, viewer.colourDeviceTime()); }
     const d = mine || (picture ? { width: picture.width, height: picture.height } : null);
     sw.hidden = !can;
     more.hidden = !can || !S.on;
@@ -119,7 +132,9 @@ export function mount(box, viewer, { h, things, ask = null, remember = null, pag
     if (picture && layer.parentNode !== picture.parentNode) picture.parentNode.append(layer);
     const last = mine && mine.history.length ? mine.history[mine.history.length - 1] : null, fresh = last && performance.now() / 1000 - last[0] < STALE_S;
     const now = fresh ? last[1] : asked && picture && F.age() < ASKED_STALE_S ? F.boxes(d.width, d.height) : [];
-    const all = S.on && picture ? named(now, things()) : [], shown = all.filter((r) => S.show[r.state]);
+    const st = asked && picture && S.said.standing && G.age() < STANDS_STALE_S ? G.boxes(d.width, d.height) : [];
+    const all = S.on && picture ? joined(named(now, things()), st) : [], shown = all.filter((r) => S.show[r.state]);
+    chips.unknown.hidden = !(asked && S.said.standing);
     for (const [k, c] of Object.entries(chips)) { c.setAttribute("aria-pressed", String(S.show[k])); c.textContent = `${WORDS[k]} ${all.filter((r) => r.state === k).length}`; }
     keep(layer, shown, (r) => h("button", { class: "see-box", type: "button", "data-key": r.key }, h("span", { class: "see-tag" })), (e, r) => {
       e.onclick = () => open(r, e);
@@ -144,7 +159,7 @@ export function mount(box, viewer, { h, things, ask = null, remember = null, pag
     });
     if (!can) return say(picture ? "Nothing here names what the camera sees. A camera with recognition built in does, or a connected visual AI." : "Waiting for the camera's picture.");
     if (!S.on) return say("Naming is off. The camera shows its plain picture.");
-    if (!shown.length) return say(all.length ? "What is in view is hidden by the filters." : asked && S.said.status === "starting" ? "The visual AI is looking." : asked && S.said.reason === "goal_asking" ? "The visual AI is busy with the mission. The camera's picture is live." : asked && S.said.status !== "answer" ? "The visual AI does not answer now. The camera's picture is live." : "Nothing it can name is in view.");
+    if (!shown.length) return say(all.length ? "What is in view is hidden by the filters." : asked && S.said.status === "no_model" ? "Nothing small stands in view." : asked && S.said.status === "starting" ? "The visual AI is looking." : asked && S.said.reason === "goal_asking" ? "The visual AI is busy with the mission. The camera's picture is live." : asked && S.said.status !== "answer" ? "The visual AI does not answer now. The camera's picture is live." : "Nothing it can name is in view.");
     if (list.dataset.says) { delete list.dataset.says; list.replaceChildren(); }
     keep(list, shown, (r) => h("button", { class: "see-row", type: "button", "data-key": r.key }, h("canvas", { width: CROP, height: CROP, "aria-hidden": "true" }), h("span", null, h("b"), h("small")), h("span", { class: "see-m" })), (e, r) => {
       const [cut, text, m] = e.children;

@@ -188,7 +188,11 @@ try:
     q, st = start("wide", profile_path=tmp / "wide.json")
     out = q.communicate(timeout=20)[0]
     check("a camera whose longest side is over the model's limit fails once, at start, not as a refusal on every call", q.returncode == 2 and "1280" in out and "limit" in out, out[:300])
-    check("a process with no model for the live picture says so", addr["look"] is False)
+    q, st = start("look-none")
+    c = Seam(address(st, q)["control"])
+    check("a process with no model for the live picture marks what stands there, and names nothing", addr["look"] is True and c("look")["result"]["status"] == "no_model")
+    c.close()
+    q.terminate()
     for model, gives_way in (("robot-er2", True), ("robot-vlm", False)):
         q, st = start(f"look-{model}", gateway={"--gateway-base": provider.url, "--model": "robot-er2", "--coords": "yx1000", "--look-model": model, "--look-coords": "yx1000"})
         c = Seam((said := address(st, q))["control"])
