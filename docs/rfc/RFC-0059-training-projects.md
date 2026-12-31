@@ -150,11 +150,11 @@ sealed set of another purpose (challenges 29 to 31, seeds 501 to 508, are the na
 narrower than the stack's measured floor at that commit are reported apart: they test the geometry
 (0.203 m on 2026-12-27, `docs/wip/LEARNING-ARC-PLAN.md`).
 
-### 4.2a Proposed: "good enough", for a goal that asks for no more than that
+### 4.2a "Good enough", for a goal that asks for no more than that
 
-**Proposed 2026-12-31, not decided and not built.** Section 4.2 answers "is it better". Milestone B
-asks another question: is a driver we trained ourselves about as good as the rules. "Not shown" is
-no answer to it, since a weak test gives the same words.
+**Accepted 2026-12-31 (the operator), before any training of milestone B; not built.** Section 4.2
+answers "is it better". Milestone B asks another question: is a driver we trained ourselves about
+as good as the rules. "Not shown" is no answer to it, since a weak test gives the same words.
 
 - **The rule:** the candidate reaches at most N goals fewer than the baseline over the same scenes
   and repeats, and is within the limits. N and the number of drives are fixed before the first
