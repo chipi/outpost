@@ -850,9 +850,16 @@ and the paths are right against the records. What it does not do yet:
 | 12 | Sets are called `duck-b-main` and `duck-avoidance-hold` | a person needs "harder rooms" and "easy rooms" |
 | 13 | B's main set has the role that "proves nothing", while B is concluded on it | ours to put right before the goal is locked: B needs a set that decides, and the page a verdict of the kind "not worse by more than N" (5 above) |
 
-**B is done when** a newly trained model, on those 17 rooms, arrives at most 3 times fewer than the
-rules in 51 drives, touches or falls no more often than they do, keeps v1's rooms, is no worse than
-M2a, and it is known at what it is better than the rules, if anything. Beating the rules is C.
+**B is done when** a newly trained model, in 34 new rooms, arrives at most 6 times fewer than the
+rules in 102 drives, touches or falls no more often than they do, keeps v1's rooms, is no worse than
+M2a, and it is known at what it is better than the rules, if anything. Beating the rules is C. (The
+operator, 2026-12-31, before any training: it was 3 of 51 on the 17 rooms November's trainings were
+ranked on, and let a clearly worse driver through one time in four; RFC-0059 4.2a.)
+
+The 34 rooms are `datasets/duck-avoidance-decide.json`, drawn by a rule before any training: the
+first seeds from 601 that are wide enough for the duck, in the mix of the 17. Nothing has driven in
+them. The two of "many boxes" are close to the duck's limit (0.207 and 0.220 m of clearance against
+0.205), so both drivers may fail there; that is the rule's draw and is not changed.
 
 **For the operator, before C (not needed for B):** ADR-0028 decision 5 says a learned driver is adopted
 when it "beats the rules on the harder set". By arrivals there is hardly anything left to beat inside
