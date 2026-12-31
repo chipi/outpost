@@ -229,7 +229,9 @@ try:
     check("no model for the live picture: the referee says off, and asks nobody", r.call("runner.look", {}) == {"status": "off", "boxes": []})
     r.perception = {**r.perception, "look": True}
     said = r.call("runner.look", {"names": ["mug"]})
-    check("a process that has none after all: the reason, not a crash", said.get("error", {}).get("code") == "look_unreadable", said)
+    check("a process with no model for it names nothing, and marks what stands there from the distance picture", said.get("status") == "no_model" and said.get("boxes") == [] and "standing" in said, said)
+    said = r.call("runner.look", {"names": "mug"})
+    check("a process that refuses: the reason, not a crash", said.get("error", {}).get("code") == "look_unreadable", said)
     heard = []
     r._ask_perception = lambda method, params: heard.append((method, params)) or {"result": {"status": "answer", "boxes": [], "model": "m"}}
     said = r.call("runner.look", {"names": ["mug"]})

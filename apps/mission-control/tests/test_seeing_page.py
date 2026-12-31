@@ -160,7 +160,7 @@ try:
           window.fetch = (url, ...rest) => { if (!String(url).endsWith("/seen")) return real(url, ...rest);
             __seen.asks += 1;
             const t = window.__mc.camera() && window.__mc.camera().colourDeviceTime();
-            return Promise.resolve(new Response(JSON.stringify({ ...__seen.doc, captured_at_ns: (t || 0) * 1e9, ...(__seen.doc.standing ? { standing: { ...__seen.doc.standing, captured_at_ns: (t || 0) * 1e9 } } : {}) }), { status: 200, headers: { "Content-Type": "application/json" } })); };"""
+            return Promise.resolve(new Response(JSON.stringify({ ...__seen.doc, captured_at_ns: ((t || 0) + (__seen.doc.ahead || 0)) * 1e9, ...(__seen.doc.standing ? { standing: { ...__seen.doc.standing, captured_at_ns: (t || 0) * 1e9 } } : {}) }), { status: 200, headers: { "Content-Type": "application/json" } })); };"""
         answers = lambda doc: page.evaluate("(d) => { __seen.doc = d; }", {"ok": True, **doc})
         asks = lambda: page.evaluate("__seen.asks")
 
@@ -214,6 +214,16 @@ try:
         page.wait_for_function("!document.querySelector('.see-pop') && document.querySelector('.see-past').hidden")
         kept = [(o["note"]["is"]["value"], o["x"], o["y"]) for o in mc.sites.objects("home") if o["kind"] == "teddy"]
         check("... and remembers it where it stood, and it leaves the list", kept == [("Bear", 2.2, 1.1)], kept)
+        # the model's picture is seldom one that came here (two a second do): the nearest is shown
+        answers({"status": "answer", "model": "m", "width": 1, "height": 1, "ahead": 0.2, "boxes": [{**BOX, "label": "kite", "at": [2.0, 0.1], "place": [4.0, 4.0]}]})
+        page.wait_for_function("__seen.doc.ahead && document.querySelector('.see-side').textContent.includes('Kite')")
+        answers({"status": "answer", "model": "m", "width": 1, "height": 1, "boxes": []})
+        page.wait_for_selector(PAST)
+        check("a thing seen between two pictures that came here is shown from the nearest", "Kite" in page.locator(PAST).inner_text() and page.evaluate("(q) => { const c = document.querySelector(q + ' canvas'); return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v); }", PAST), page.locator(".see-past").inner_text())
+        page.click(".see-clear")
+        answers({"status": "answer", "model": "m", "width": 1, "height": 1, "boxes": [{**BOX, "label": "teddy", "known": "thing three", "place": [2.2, 1.1]}]})
+        page.wait_for_function(f"[...document.querySelectorAll('{LAYER}')].some((e) => e.textContent.startsWith('Thing three'))")
+        check("a thing the AI names at a remembered place has the name this home gave it, and is not offered again", [b["see"] for b in boxes(page)] == ["known"], boxes(page))
         # what stands there and nobody named: no model is needed for it
         STANDS = {"distance_m": 1.4, "at": [1.5, -0.2], "wide_m": 0.1, "high_m": 0.1, "y0": 0.4, "y1": 0.6}
         standing = lambda *b: answers({"status": "no_model", "boxes": [], "standing": {"width": 1, "height": 1, "boxes": list(b)}})

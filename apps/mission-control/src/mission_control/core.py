@@ -38,6 +38,7 @@ PLACE_POLL_S = 0.5          # how often a queued run asks its navigator server f
 PLACE_FAILS = 10            # polls in a row with no answer before a placement is called lost
 PLACE_STALL_S = 540.0       # a placement that has not moved (its shown state, its host's progress step) for this long fails the run; never a bound on the total: the duck's up or place may take 12 restarts of 420 s. The referee gives up on the host service after 480 s with no step (navapi.PLACE_STALL_S), so its own answer is read first
 SEEN_WITHIN_M = 10.0        # a thing named in the live picture is no farther from the robot than this: past it the numbers are not a depth camera's
+ON_MAP_M = 0.1                  # chosen: what stands this near a wall or furniture of the map is that (a search of 2026-12-31: 7 wrong marks at 0.0 m, 35 right ones from 0.34 m)
 REMEMBERED_WITHIN_M = 0.3       # chosen: a thing that stands this near a remembered place is that thing (places came out 0.07 and 0.08 m off, 2026-12-31)
 LOOKED_FOR, LOOKED_FOR_MAX = re.compile(r"[^\W\d_][\w' -]{0,39}"), 20      # what a home calls a thing, as the camera process takes a name (outpost_perception.control)
 PLANNED_KEEP = 256          # how many planned goals are remembered, for the run that is made from one (RFC-0053 part 5)
@@ -59,6 +60,8 @@ class ActiveRun:
 
     def __init__(self, run_id: int, goal: dict, site_id: str | None):
         self.id, self.goal, self.site_id = run_id, goal, site_id
+        self.map: dict | None = None        # the map the run was given (`_map_choice`), and its grid once somebody watched the camera
+        self.grid: dict | None = None
         self.pictures: set = set()      # the pictures of things asked for in this run
         self.assoc: dict = {}  # navigator object ids -> the site's (sites.merge_run_objects)
         self.decisions = 0
@@ -321,11 +324,29 @@ class MissionControl:
             return {"status": "unavailable", "reason": f"{type(exc).__name__}: {exc}"[:300], "boxes": []}
         if "error" in got:
             return {"status": "unavailable", "reason": str(got["error"].get("message"))[:300], "boxes": []}
-        got = self._placed(rt, got)
+        known = lambda said: {**said, "boxes": [{**b, **self._remembered_at(site, b["place"])} if b.get("place") else b for b in said["boxes"]]}
+        got = known(self._placed(rt, got))
         if got.get("standing"):
             there = self._placed(rt, got["standing"])
-            got = {**got, "standing": {**there, "boxes": [{**b, **self._remembered_at(site, b["place"])} if b.get("place") else b for b in there["boxes"]]}}
+            got = {**got, "standing": known({**there, "boxes": [b for b in there["boxes"] if not (b.get("place") and self._on_map(rt, act, b["place"]))]})}
         return got
+
+    def _on_map(self, rt, act, place: list) -> bool:
+        """Whether the map the run was given has a wall or furniture within ON_MAP_M of `place`: the camera's mark is of that. False with no such map."""
+        if act is None or not act.map or act.map["mode"] == "live":
+            return False
+        if act.grid is None:
+            try:
+                act.grid = self._scene_grid(rt) if act.map["mode"] == "scene" else self._stored_grid(act.site_id, act.map["id"])
+            except (_NoMap, ApiError):
+                act.grid = {}
+        g = act.grid
+        if not g:
+            return False
+        res, n = g["resolution_m"], math.ceil(ON_MAP_M / g["resolution_m"])
+        i, j = (int((place[k] - g["origin"][k]) // res) for k in (0, 1))
+        return any(g["data"][y * g["width"] + x] == 100 and math.dist(place, (g["origin"][0] + (x + 0.5) * res, g["origin"][1] + (y + 0.5) * res)) <= ON_MAP_M
+                   for y in range(max(j - n, 0), min(j + n + 1, g["height"])) for x in range(max(i - n, 0), min(i + n + 1, g["width"])))
 
     def _placed(self, rt, said: dict) -> dict:
         """`said` ({boxes, captured_at_ns}) with each box that has a distance given its `place`, [x, y] in the site frame, when the robot's own was known at that picture."""
@@ -982,6 +1003,7 @@ class MissionControl:
             return self.get_run(run_id)
         seed = self.sites.seed(site_id) if site_id is not None else {"objects": [], "areas": []}
         rt.active = ActiveRun(run_id, goal, site_id)
+        rt.active.map = chosen
         spec = goalspec.start_spec(goal, params, merged, seed, goalspec.goal_run_ref(run_id, goal, rt.cfg.id, site_id), start_pose=start_pose,
                                    map_mode=chosen["mode"] if chosen else None, map=chosen.get("map") if chosen else None)
         if asks_a_model:         # the run's, never the goal's: a saved goal says no sum (navigator contract 1.16)
