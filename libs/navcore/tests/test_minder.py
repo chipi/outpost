@@ -6,7 +6,7 @@ import tempfile
 import types
 from pathlib import Path
 
-from navcore import minder
+from navcore import minder, recovery
 from navcore.frames import move_xy
 from navcore.home_explorer import HomeExplorer
 from support import check, finish
@@ -217,4 +217,32 @@ check("stopped before it had a first place, the tour ends as stopped", [e["event
 ex.views, ex.struck = [(1.0, 0.0, 0.0)], [(2.0, 0.0, "x")]
 ex.move_frame((0.5, 0.0, 0.1))
 check("where it looked and what failed move with the map", ex.views[0][:2] == tuple(move_xy((0.5, 0.0, 0.1), (1.0, 0.0))[:2]) and abs(ex.views[0][2] - 0.1) < 1e-9 and ex.struck[0][2] == "x", (ex.views, ex.struck))
+
+
+# ---- a stand it reached and could not turn on (2026-12-31: one place chosen 272 times, each time written down as looked from) ----
+TRIES = 3
+
+
+def tour(room, recover=lambda ex: None):
+    nav = Nav()
+    ex = HomeExplorer(nav, Path(tempfile.mkdtemp(prefix="minder-")))
+    nav.kit, nav.tries = types.SimpleNamespace(recovery=types.SimpleNamespace(MAX_ATTEMPTS=TRIES, pose_refusal=recovery.pose_refusal)), []
+    nav.recover = lambda n: (nav.tries.append(n), recover(ex))
+    ex.room_to_turn = lambda: room(ex)
+    ex._run(20.0)
+    asked = [tuple(e["to"]) for e in ex.events if e.get("event") == "next_view" and e["kind"] == "go"]
+    return ex, nav, asked, [e["event"] for e in ex.events if e["event"] in ("no_frontier_left", "trapped")]
+
+
+ex, nav, asked, ended = tour(lambda ex: False)
+again = sum(a == b for a, b in zip(asked, asked[1:]))
+check("no turn is ever made: the tour ends with its reason, and a place is asked for again only after a way out was tried", len(ended) == 1 and again <= len(nav.tries), (ended, len(asked), again, len(nav.tries)))
+check("... the way out comes first, as after a refused leg, and then the look is struck", nav.tries == list(range(TRIES)) and len(ex.struck) >= 1 and all(len(f) == 4 for f in ex.struck), (nav.tries, ex.struck))
+check("... and no look is written down that was not made", all(any(v == ex.views[0] or abs(math.remainder(v[2] - a[2], math.tau)) <= math.radians(35) for a in asked) for v in ex.views), ex.views)
+freed = []
+ex, nav, asked, ended = tour(lambda ex: bool(freed), lambda ex: freed.append(1))
+check("freed by the first way out, it looks and strikes nothing", nav.tries == [0] and ex.struck == [] and ended == ["no_frontier_left"], (nav.tries, ex.struck, ended))
+ex.struck = [(2.0, 0.0, "x", 0.5)]
+ex.move_frame((0.5, 0.0, 0.1))
+check("a struck look turns with the map", abs(ex.struck[0][3] - 0.6) < 1e-9)
 finish("a robot on its own map")

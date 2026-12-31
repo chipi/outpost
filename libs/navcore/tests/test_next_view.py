@@ -95,6 +95,14 @@ gone = two.ask((1.5, 1.5, 0.0), failed=every)
 check("when every stand failed it is done, and says what cannot be reached and why",
       gone.kind == "done" and gone.reason == CANNOT_REACH and any(l.why.startswith("tried and failed: blocked") for l in gone.left), (gone.reason, gone.left))
 
+one_way = two.ask((1.5, 1.5, 0.0), failed=((*first.pose[:2], "no turn", first.pose[2]),))
+turned = abs(math.remainder(one_way.pose[2] - first.pose[2], math.tau))
+check("a look that could not be made is struck with its direction: not that one again, and another from there stays possible",
+      one_way.kind == "go" and (math.dist(one_way.pose[:2], first.pose[:2]) >= nv.STRIKE_M or turned > DEPTH["fov"] / 2), (first.pose, one_way.pose))
+every_way = tuple((x * 0.3, y * 0.3, "no turn", k * math.pi / 4) for x in range(0, 11) for y in range(0, 11) for k in range(8))
+none = two.ask((1.5, 1.5, 0.0), failed=every_way)
+check("... every look struck: it is done, and says what failed", none.kind == "done" and none.reason == CANNOT_REACH and any("no turn" in l.why for l in none.left), (none.kind, none.reason, none.left))
+
 # a corridor 0.35 m wide leads from the room to floor not seen: the body (0.22 m across) passes, a turn (0.40 m across) does not
 hall = Canvas(9.0, 3.4).fill(0, 0, 3.1, 3.1, "#").fill(0.1, 0.1, 3.0, 3.0, ".").fill(3.0, 1.2, 6.0, 1.7, "#").fill(3.0, 1.25, 6.0, 1.6, ".")
 tight = hall.ask((1.0, 1.4, 0.0))

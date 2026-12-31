@@ -163,16 +163,16 @@ def _bins(far_m: float) -> int:
     return max(MIN_ARC, math.ceil(math.tau * far_m / RAY_GAP_M))
 
 
-def _best_window(gains: list, width: int) -> tuple:
-    """(the sum, the middle ray) of the `width` rays in a row, all round, that show most."""
+def _best_window(gains: list, width: int, may=lambda k: True) -> tuple:
+    """(the sum, the middle ray) of the `width` rays in a row, all round, that show most; only middle rays that `may` be faced."""
     n = len(gains)
     if width >= n:
-        return sum(gains), 0
+        return (sum(gains), 0) if may(0) else (0.0, 0)
     run = sum(gains[:width])
-    best = (run, width // 2)
+    best = (run, width // 2) if may(width // 2) else (0.0, 0)
     for k in range(1, n):
         run += gains[(k + width - 1) % n] - gains[k - 1]
-        if run > best[0] + 1e-12:
+        if run > best[0] + 1e-12 and may((k + width // 2) % n):
             best = (run, (k + width // 2) % n)
     return best
 
@@ -193,7 +193,7 @@ def next_view(cells, width: int, height: int, res_m: float, origin: tuple, pose:
     cells, width, height, res_m, origin: the map now (origin: the map metres of the low corner of cell (0, 0)). pose: (x, y, yaw) of the robot.
     body_m: its body's radius; room_m: the radius of clear space it needs to turn (the larger of the two is used for a stand). fov: the
     sensor's field of view (radians; tau for a lidar); near_m, far_m: how near and how far it sees. views: the (x, y, yaw) of each view
-    already taken. failed: (x, y, reason) of each place tried and failed. All of them come from the robot's profile or the caller; the
+    already taken. failed: (x, y, reason) of each place tried and failed, (x, y, reason, yaw) of each look that could not be made there. All of them come from the robot's profile or the caller; the
     method's own settings are the constants above."""
     m = _Map(cells, width, height, res_m, origin)
     taken, struck = [tuple(v) for v in views], [tuple(f) for f in failed]
@@ -219,7 +219,7 @@ def next_view(cells, width: int, height: int, res_m: float, origin: tuple, pose:
     stands = _lattice(m, {c: d for c, d in ways.items() if standable(c)})
     if standable(here):
         stands[here] = 0.0
-    live = {c: d for c, d in stands.items() if not any(math.dist(m.centre(c), f[:2]) < STRIKE_M for f in struck)}
+    live = {c: d for c, d in stands.items() if not any(math.dist(m.centre(c), f[:2]) < STRIKE_M for f in struck if len(f) == 3)}
 
     bins = _bins(far_m)
     window = max(1, round(min(fov, math.tau) / math.tau * bins))
@@ -231,9 +231,18 @@ def next_view(cells, width: int, height: int, res_m: float, origin: tuple, pose:
             memo[c] = _best_window(m.sweep(m.centre(c), bins, near_m, far_m, looked, hit_body), window)
         return memo[c]
 
-    best = None
+    def open_gain(c):
+        """`gain_of`, less the looks that could not be made from there."""
+        shut = [f[3] for f in struck if len(f) > 3 and math.dist(m.centre(c), f[:2]) < STRIKE_M]
+        if not shut:
+            return gain_of(c)
+        barred.add(c)
+        return _best_window(m.sweep(m.centre(c), bins, near_m, far_m, looked, hit_body), window,
+                            lambda k: all(abs(math.remainder(k * math.tau / bins - y, math.tau)) > min(fov, math.tau) / 2 for y in shut))
+
+    best, barred = None, set()
     for c, d in live.items():
-        total, mid = gain_of(c)
+        total, mid = open_gain(c)
         if total >= LEAST_NEW_M2:
             score = (total / (WAY_M + d), -d, c)
             if best is None or score > best[0]:
@@ -245,7 +254,7 @@ def next_view(cells, width: int, height: int, res_m: float, origin: tuple, pose:
         return Next("go", (at[0], at[1], yaw), f"it stands {where} to look at floor it has not seen: about {total:.1f} m2 of it", total, d, None,
                     _left(m, None))
     elsewhere = {
-        "struck": [c for c in stands if c not in live],
+        "struck": [c for c in stands if c not in live or c in barred],
         "roomless": list(_lattice(m, {c: 0.0 for c in ways if passable(c) and not standable(c)})),
         "unreachable": [c for c in every if c not in ways],
     }

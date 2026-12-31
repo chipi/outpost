@@ -7,26 +7,29 @@ from navcore.clock import time
 from navcore.decision import decision
 from navcore.explorer import GO_TIMEOUT_S, MAX_REFUSALS, Explorer, wrap
 from navcore.frames import move_xy
-from navcore.next_view import next_view
+from navcore.next_view import STRIKE_M, next_view
 
 LOOK_S = 1.0            # stood at a stand, so that the view from it is on the map before the next one is chosen
 ROUND = 8
 NO_WAY = "no path on the map"
+NO_TURN = "no room to turn for the look"
+FACING = math.radians(8)     # `turn` ends this much early
 
 
 class HomeExplorer(Explorer):
     def __init__(self, nav, out):
         super().__init__(nav, out)
         self.views: list = []       # (x, y, yaw) of each look taken
-        self.struck: list = []      # (x, y, why) of each stand that failed
+        self.struck: list = []      # (x, y, why) of each stand that failed, (x, y, why, yaw) of each look that could not be made from one
 
     def move_frame(self, d: tuple) -> None:
         super().move_frame(d)
         self.views = [(*move_xy(d, v[:2]), v[2] + d[2]) for v in self.views]
-        self.struck = [(*move_xy(d, f[:2]), f[2]) for f in self.struck]
+        self.struck = [(*move_xy(d, f[:2]), f[2], *(y + d[2] for y in f[3:])) for f in self.struck]
 
     def _run(self, minutes: float) -> dict:
         began, legs, refusals, own = time.monotonic(), 0, 0, self.nav._own
+        tight: list = []        # the places in a row, each another one, where it could not turn for the look
         while time.monotonic() - began < minutes * 60:
             if self.nav.abort:
                 self.note(event=self.nav.stop_end or "stopped_by_guardrail", why=self.nav.abort)
@@ -65,10 +68,18 @@ class HomeExplorer(Explorer):
                 self.note(event="lost_place", why=own.gave_up)
                 break
             if out["status"] == "reached":
-                refusals, self.attempts = 0, 0
-                self.turn(wrap(yaw - pose[2]))
-                own._hold(LOOK_S)
-                self.views.append(self.nav.loc.pose())
+                refusals = 0
+                if self._look(wrap(yaw - pose[2])):
+                    self.attempts, tight = 0, []
+                    self.views.append(self.nav.loc.pose())
+                elif not self.recovered({"status": "refused", "why": NO_TURN}):
+                    self.struck.append((*at, NO_TURN, yaw))     # `attempts` stays: a way out that did not help is not tried again at every place until a look is made
+                    if all(math.dist(at, p) >= STRIKE_M for p in tight):
+                        tight.append(at)
+                    if len(tight) >= MAX_REFUSALS:
+                        self.note(event="trapped", legs=legs, refusals=len(tight), decision=decision("trapped", f"no room to turn for the look at {len(tight)} places in a row", legs=legs,
+                                  refusals=len(tight), max_refusals=MAX_REFUSALS))
+                        break
                 continue
             if self.recovered(out):
                 continue
@@ -79,10 +90,17 @@ class HomeExplorer(Explorer):
                 break
         return {"legs": legs, "minutes": round((time.monotonic() - began) / 60, 1), **self.write_grid()}
 
+    def _look(self, angle: float) -> bool:
+        """Turn by `angle` and stand for the view. False: it could not turn, so that look was not made (a look it already faces needs no turn)."""
+        if abs(angle) > FACING and not self.turn(angle):
+            return False
+        self.nav._own._hold(LOOK_S)
+        return True
+
     def _look_round(self) -> None:
         """Before anything is on the map under it: once round where there is room, and the look counts even when there is not."""
         for _ in range(ROUND):
-            if self.nav.abort or not self.turn(math.tau / ROUND + math.radians(8)):       # `turn` ends 8 degrees early
+            if self.nav.abort or not self.turn(math.tau / ROUND + FACING):
                 break
             self.nav._own._hold(LOOK_S)
         self.views.append(self.nav.loc.pose())
