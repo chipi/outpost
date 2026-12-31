@@ -757,6 +757,25 @@ drops here and a look is what keeps the duck off one. So:
 - The larger gain in time is the navigator's: looking while walking, or a look started earlier. That
   is a change of the rules, with its own comparison, and needs rooms with drops in it.
 
+**B runs through the Workshop's training project (the operator asked, 2026-12-31; RFC-0059).** One
+project holds B: why, the goal, the room sets, every training with its one change, its job, its
+scores and how it ended. B3's description, B4's job and B5's scores go there, not into this file.
+Tried the same day in a scratch Workshop, nothing trained: the project took B0's 208 drives as its
+first scores (the 162 that count, room by room), M2a as attempt 1 by its sha256, and "Launch"
+checked an example job of the duck's recipe and named the one setting that differs from its
+parent's. What is missing:
+
+- **Which machine trains.** The installation names none. A `local` one has no graphics card; the
+  shared GPU machine is `manual`: the page records the request, and its owner starts it. That machine
+  has not yet run a training under ADR-0045's rule.
+- **The recipe for contained training** is on microduck-nav's branch `contained-recipe`, not its main.
+- **The whole way is untried for the duck inside a project,** from Launch to the import. The duck's
+  one contained training (5 rounds on the CPU, 2026-12-27) was started by hand.
+- **The seven trainings of November** are a project already, in a scratch Workshop only (Computer
+  vision's); it can be entered again from its files.
+- **"About as good as the rules"** is not a verdict the lab's rule gives ("not shown" is never
+  "equal", section 4.2). B's own rule stays as a sentence in the goal, read from the counts.
+
 **B is done when** a newly trained model, on those 17 rooms, arrives at most 3 times fewer than the
 rules in 51 drives, touches or falls no more often than they do, keeps v1's rooms, is no worse than
 M2a, and it is known at what it is better than the rules, if anything. Beating the rules is C.
