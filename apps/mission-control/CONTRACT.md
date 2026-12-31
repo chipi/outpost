@@ -519,7 +519,7 @@ when it does. **Only the operator's calls create, change or delete an area;** a 
 | `POST /sites/{s}/areas/{a}/merge` | `{other, name?, type?, outline?}`: `other` is folded in; the outline is the convex hull of both unless given |
 | `POST /sites/{s}/areas/{a}/split` | `{line: [[x, y], [x, y]], name, name_kept?}`: the area keeps the left of the directed line, a new area `name` takes the right |
 | `GET /sites/{s}/areas/at?x=&y=` | which area holds the point (of nested areas the smallest), or `area: null` and `message: "none defined"` |
-| `GET /sites/{s}/objects` | `[{id, kind, label, x, y, frame, parts, confirmed, landmark, confidence, n, unique, first_seen, last_seen, seen_by, evidence, area, note, picture, records, maybe_same}]`, and `forgotten`, the hidden ones in the same form (without `maybe_same`) |
+| `GET /sites/{s}/objects` | `[{id, kind, label, x, y, frame, parts, confirmed, landmark, confidence, n, unique, first_seen, last_seen, seen_by, evidence, area, note, picture, records, maybe_same}]`, and `forgotten`, the hidden ones in the same form (without `maybe_same`; `forgotten_by`: `person`, or `robot` for a guess it went to and ruled out, which a person said nothing of) |
 | `POST /sites/{s}/objects/{id}/label` | `{label}` (null clears); unique in the site, case-insensitively |
 | `POST /sites/{s}/objects/{id}/note` | `{is?, colour?, moves?}`: a person's word on what it is, its colour, whether it can be moved; null takes it back |
 | `POST /sites/{s}/objects/{id}/forget` | hides it, undone by `/remember` or by the next sighting; `{forever: true}` deletes its records, what was said of them and its picture |

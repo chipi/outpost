@@ -139,7 +139,7 @@ function plPoint(id) { PL.over = id; for (const g of document.querySelectorAll("
 /* --- the page ------------------------------------------------------------------------------------------------------------------------------------- */
 function plForgotten() {
   const list = S.forgotten || [];
-  return list.length ? h("details", { class: "fold pl-gone" }, h("summary", null, `Forgotten (${list.length})`), h("ul", null, list.map((t) => h("li", { "data-gone": t.id }, plPic(t), h("span", null, h("b", null, plTitle(t)), h("small", null, "It comes back by itself when the robot sees it again.")),
+  return list.length ? h("details", { class: "fold pl-gone" }, h("summary", null, `Forgotten (${list.length})`), h("ul", null, list.map((t) => h("li", { "data-gone": t.id }, plPic(t), h("span", null, h("b", null, plTitle(t)), h("small", null, (t.forgotten_by === "robot" ? "The robot looked again and did not find it there. " : "") + "It comes back by itself when the robot sees it again.")),
     h("button", { class: "btn", type: "button", onclick: guard(() => plTell(() => plPost(t, "remember"))) }, "Take it back"),
     dangerous(h("button", { class: "btn danger", type: "button" }, "Delete for good"), () => plTell(() => plPost(t, "forget", { forever: true }))))))) : null;
 }
