@@ -59,6 +59,40 @@ class DepthSlice(unittest.TestCase):
     def test_no_return_is_no_point(self):
         self.assertEqual(depthslice.points([0] * (K["width"] * K["height"]), K["width"], K["height"], K, MOUNT), [])
 
+    def low(self, mount=MOUNT, **k):
+        return depthslice.low(picture(mount, **k), K["width"], K["height"], K, mount, 1.8)
+
+    def test_a_low_thing_is_found_and_the_floor_beside_it_is_clear(self):
+        things, clear = self.low(box=(1.2, -0.2, 0.2, 0.07))
+        self.assertTrue(things and all(abs(x - 1.2) < 0.01 and abs(y) <= 0.21 for x, y in things), things)
+        self.assertEqual(len(things) + len(clear), depthslice.COLUMNS)
+        self.assertTrue(all(math.hypot(x, y) > 1.5 for x, y in clear), clear)
+
+    def test_a_bare_floor_a_little_tilted_has_nothing_low_on_it(self):
+        for off in (-0.5, 0.5):
+            with self.subTest(off=off):
+                values = picture({**MOUNT, "pitch_deg": MOUNT["pitch_deg"] + off})
+                self.assertEqual(depthslice.low(values, K["width"], K["height"], K, MOUNT, 1.8)[0], [])
+
+    def test_a_wall_farther_than_the_reach_is_not_a_low_thing(self):
+        self.assertEqual(self.low()[0], [])
+
+    def free(self, far=4.0, **k):
+        values = [0 if v > far * 1000 else v for v in picture(MOUNT, **k)]      # what the sensor gives: no return beyond its far limit
+        return depthslice.free(values, K["width"], K["height"], K, MOUNT, far)
+
+    def test_open_space_is_free_to_the_far_limit_in_every_column(self):
+        got = self.free(wall_x=50.0, wall_top=0.0)
+        self.assertEqual(len(got), depthslice.COLUMNS)
+        self.assertTrue(all(abs(math.hypot(x - MOUNT["x_m"], y - MOUNT["y_m"]) - 4.0) < 0.1 for x, y in got), got)
+        self.assertGreater(got[0][1], 1.0)
+
+    def test_a_wall_in_reach_leaves_no_column_free_and_a_box_only_its_own(self):
+        self.assertEqual(self.free(wall_x=2.0), [])
+        got = self.free(wall_x=50.0, wall_top=0.0, box=(1.2, -0.2, 0.2, 0.25))
+        self.assertTrue(0 < len(got) < depthslice.COLUMNS)
+        self.assertTrue(all(abs(y) > 0.2 or x > 3.0 for x, y in got))
+
 
 if __name__ == "__main__":
     unittest.main()

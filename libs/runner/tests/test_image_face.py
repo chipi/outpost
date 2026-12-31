@@ -220,7 +220,8 @@ with image_face.ViewServer(tmp / "view.sock", face):
     check("the view socket answers range.view and nothing else", h["methods"] == ["range.view"] and "error" in ask(tmp / "view.sock", "camera.image"), h)
     check("a flat wall 1.5 m before the camera is points 1.55 m before the robot", v["status"] == "answer" and len(v["points"]) > 20 and all(abs(x - 1.55) < 0.01 for x, _ in v["points"]), v)
     check("... to the left and to the right of it, at the picture's own time", min(y for _, y in v["points"]) < -0.5 < 0.5 < max(y for _, y in v["points"]) and v["captured_at_ns"] == 123456789, v)
-    check("no picture, no pose and no camera position is in it", set(v) == {"status", "captured_at_ns", "points"}, set(v))
+    check("no picture, no pose and no camera position is in it: the answer is distances and what a mapper needs of the sensor (test_view_fields.py)",
+          set(v) == {"status", "captured_at_ns", "points", "free", "low", "low_clear", "origin", "sensor", "field"}, set(v))
 with image_face.ImageServer(tmp / "v-bad.sock", lambda: {}, "oak", FLAT, min_interval_s=0.0) as broken, image_face.ViewServer(tmp / "view-bad.sock", broken):
     v = ask(tmp / "view-bad.sock", "range.view")["result"]
     check("a render that fails is unavailable, and says so", v == {"status": "unavailable", "reason": "render_failed"}, v)
