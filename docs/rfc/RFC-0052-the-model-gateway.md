@@ -692,7 +692,8 @@ before the safety review (ADR-0028 decision 6).
   to a cloud model. Google's terms ask that the models be run away from identifiable persons; the
   rule is the operator's, and goes further than that reading. For now, the Workshop asks the
   operator to confirm "no people in this frame" before a frame of origin `recorded` or `real` is
-  sent, and sets `people_checked` to `true`. There is no automatic person detection. A frame of
+  sent, and sets `people_checked` to `true`. There is no automatic person detection yet; for a robot's
+  camera one is decided (ADR-0028, amendment of 2026-12-31) and not built. A frame of
   those origins without it is `refused`, and `detail` names this rule.
 
 ## 11. Ownership

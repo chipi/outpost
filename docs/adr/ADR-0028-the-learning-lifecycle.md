@@ -6,6 +6,8 @@ local-control layer and model identity on 2026-11-26 ([RFC-0025 §3.7](../rfc/RF
 revision R3), the declaration and the method on 2026-11-30 (RFC-0025 §3.12, revision L1, advisor's
 second review pending). Written as an ADR on 2026-11-30. **Amended 2026-12-25** for remote models
 (decisions 2 and 6; [the amendment](#amendment-of-2026-12-25-remote-models), accepted by the
+operator). **Amended 2026-12-31** for the names of things in real pictures (decision 6;
+[the amendment](#amendment-of-2026-12-31-naming-things-in-real-pictures), accepted by the
 operator). **Decision 8 rewritten in place on 2026-12-26** (trainers, RFC-0057, accepted by the
 operator); it formerly read "Nothing in the platform touches the DGX."
 **Date:** 2026-11-30
@@ -183,6 +185,29 @@ needs four runner rules.
 
 Every file and line cited was read on `main` on 2026-12-25; no code was run, and nothing here is
 built.
+
+## Amendment of 2026-12-31: naming things in real pictures
+
+**Accepted by the operator on 2026-12-31**, in the computer vision session's chat: "an online vision
+model may name things in pictures from your real camera, but never in pictures where a person is
+detected". It amends decision 6 and section 4 of the amendment of 2026-12-25, for this one use.
+**Nothing of it is built:** the code still refuses every real picture, and does so until the
+person check below has passed its test.
+
+1. **Allowed:** a remote model says what is in a picture of a real camera, also while a goal runs.
+2. **Never with a person.** A detector on the lab's own machines or on the camera looks at each
+   picture first. One in which it finds a person is not sent. With no detector, or no answer from
+   it, nothing is sent. A detector can miss a person, so it is tested on pictures with people, seen
+   low and in part, before the first real picture goes out. The operator sees that result first.
+3. **It drives nothing.** The model gives a name and a box. The place is measured by the robot's own
+   sensors, and the way, the stops and the guards are the robot's own. A name blocks no way.
+4. **Everything else of decision 6 stands:** a learned controller is the simulator's, and a remote
+   model proposes no movement and no waypoint on a real robot.
+5. **A picture a person sends from the Workshop** keeps its own rule, the person's confirmation
+   (RFC-0052 section 10).
+
+Before a real run counts as rehearsed, the simulator's run must have used the same naming model:
+otherwise it is another robot that was rehearsed.
 
 ## Built
 

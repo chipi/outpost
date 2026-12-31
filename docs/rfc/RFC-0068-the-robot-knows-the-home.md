@@ -37,10 +37,11 @@ offers to search. Fetching is not in this plan: no robot here has an arm.
   are within 0.15 m, which is too tight for a view from afar: a first sighting from 3 m can be
   0.26 m off. One picture is kept, of at most 96 pixels a side.
 - **The map.** The camera robot draws none (`live_map` is False) and refuses to start without one. In
-  the simulator it is given the scene's walls. **In a new home the tour cannot start.**
+  the simulator it is given the scene's walls. **In a new home the tour cannot start** (section 4).
 - **The rooms.** They come from a made world or from a person. Nothing finds them in a map.
 - **Real pictures.** `ask.py` and `look.py` refuse every picture that is not the simulator's
-  (ADR-0028: a remote model is the simulator's). **In a real home no remote model is asked at all.**
+  (ADR-0028). **In a real home no remote model is asked at all** until the person check of section 9
+  is built and tested.
 
 ## 3. What others have shown
 
@@ -76,6 +77,36 @@ What stays unsure is shown as unsure and can still be asked for. A person may re
 thing at any time, and that then wins, but nothing waits for it. A tour that is broken off goes on
 from where it was. The page lists the places the robot could not get to or could not look at, so
 that "not found" is not read as "not there".
+
+### The map: SLAM
+
+Drawing the map while finding the own place on it is SLAM. What there is, and what is missing:
+
+| Part | Today |
+| --- | --- |
+| Finding the own place on a known map from what is measured | built: `scanmatch.py` and `map_fix`, for a depth picture or a lidar's turn alike |
+| Drawing walls and free floor from the same views | missing on this robot; the duck's `mapd` does it for its own small sensor |
+| Knowing a place again after a round, and putting the map right (loop closure) | missing |
+| Finding the own place after being lifted, or on the next day | missing; a start is given by a person |
+| Keeping the map, one for each home | built: a site holds its maps (RFC-0040) |
+
+**The lidar first.** RFC-0039 (accepted) names the RPLIDAR C1 with SLAM Toolbox as the first map
+source of the LEGO robots. The operator has one, and this robot's profile models it: a full turn,
+12 m far. The depth picture is 69 degrees wide and here used from 0.8 to 4 m, so it sees too
+little at once to be the only source. The two do different work: **the lidar draws the walls and
+finds the place; the depth picture finds what stands lower or higher than the lidar's plane, at
+0.205 m.**
+
+**Known software before our own.** Loop closure is where a home-made mapper fails. The robotics
+lab compares three on the same saved simulator drives, before anything is built: SLAM Toolbox
+(needs ROS 2, which this robot's stack does not use), RTAB-Map (takes depth pictures, lidar and
+wheels, also without ROS), and our own scan match taken further. The judge is the map's test in
+section 10. New software is the operator's to allow. No version, licence or speed of either was
+checked for this text.
+
+**The simulator's lidar is no proof for the real one.** Glass, mirrors, black furniture and thick
+carpet are not in the simulator. The first real map is a drive of its own, with the operator
+there.
 
 **The camera's height.** The lens is 0.146 m above the floor and looks down 13.8 degrees. Reckoned for
 a table of 0.75 m, not measured:
@@ -166,14 +197,12 @@ one look can drop an unsure thing).
 **The best model that is switched on does steps 1, 3, 4 and 5.** There is one choice, and one page to
 make it. A better model later looks at the kept pictures again: better names without a new drive.
 
-**ADR-0028 must change first.** It keeps remote models to the simulator. The operator decides, for
-pictures only: a remote model may name what a real camera sees. It never drives, and a goal's safety
-never rests on it. Two ways:
-
-- **Remote allowed, never with people in the picture.** A detector on the robot or the camera looks
-  first, and a picture with a person is not sent. The OAK's own detector knows people; it has not
-  been run on a camera here.
-- **Only the home's own machines.** Then the local model's result in test A is what the home gets.
+**Real pictures and people** (decided by the operator on 2026-12-31, ADR-0028's amendment). A
+remote model may name what a real camera sees. It never drives. A detector on the lab's own
+machines or on the camera looks first, and a picture with a person is not sent; with no answer
+from it, nothing is. The OAK's own detector knows people, but has not been run on a camera here. A
+person can still limit a home to its own machines, and then gets what the local model did in test
+A.
 
 **Money and time, reckoned.** The paid model we use was measured at $0.0024 a picture.
 
@@ -196,6 +225,7 @@ things that must get a sure name are fixed before the first run.
 | --- | --- | --- |
 | **A. Real pictures** | 300 pictures of real homes from a public set with labels and depth, its licence checked first; those taken low counted apart. Every candidate model, local and paid | of the things over 5 cm and nearer than 3 m, 80 % named right or nearly right; at least 70 % get a sure name, and at most 5 % of the sure names are wrong |
 | **B. The same one?** | 60 things, each seen from other sides or in another place, and 40 pairs that look alike; real pictures | at least 54 of 60 joined; at most 2 of the 40 pairs taken for one |
+| **People** | pictures with a person seen low, in part, from behind, lying down; and pictures without | the bar is fixed with the operator before the run; no real picture is sent before it passes |
 | **Map** | three runs in each of three simulated homes, no map given; then ten drives between rooms in each home on the drawn map, and the same ten on the true one | every room is there; no doorway the robot fits through is shut and no opening drawn in a wall; at most 2 fewer of the 30 drives arrive, with no more touches. The largest position error is reported; its bar is fixed after a trial |
 | **Tour** | the same homes | ends by itself within the time fixed beforehand; every reachable room seen; the rest listed |
 | **C. The first day** | the same homes, 40 things or more in each | 85 % of the things that can be seen from where the robot can stand are there once, in the right room; the bar for doubles and inventions after a trial. Things on tables are reported apart |
@@ -213,11 +243,12 @@ plan is changed, not the bar.
 
 | Part | Where | Who |
 | --- | --- | --- |
-| **The map of a new home**, with the position while it is drawn. The largest part | `libs/navcore` | the robotics lab |
+| **The map of a new home** (SLAM, section 4): the comparison first, then the map with the position while it is drawn. The largest part | `libs/navcore` | the robotics lab |
 | Rooms from the map | `libs/worldmodel` | the robotics lab, which checks first whether the duck's room areas fit |
 | The depth picture as an obstacle source, then names no longer blocking; before the tour | `libs/navcore` | the robotics lab |
 | The tour, on the search that is there (`viewpoints.py`, `seen.py`), with an end, two sides, a list to see again, and going on after a stop | `libs/navcore` | the robotics lab |
 | Name everything, ask about a cut-out, compare two: new questions of the gateway, each a frozen format | `libs/modelgate`, `apps/perception` | this session |
+| The person check before a real picture is sent | `apps/perception`, `libs/modelgate` | this session |
 | The record, joining and parting, its tables | `apps/mission-control` | this session |
 | Free words in a goal: a new version of the navigator's contract | `libs/runner`, `libs/missions` | both |
 | The pages: the tour, my home, one thing, what changed; the Observatory says what it knew | Mission Control, Observatory | this session |
@@ -234,7 +265,9 @@ Whether a thing is dangerous or dear. Inside closed cupboards. Outdoors. Taking 
    simulator the pose was 0.026 m off at the end of a drive and 0.11 m at worst on the way.
 2. Can the model name the simulator's simple objects well enough for C, D and E?
 3. How many things can the planner be told at once?
-4. Which public set of pictures fits A: real homes, seen low, with a licence that allows it?
-5. How is the map drawn: by our own `map_fix` taken further, by the duck's `mapd`, or by a known
-   package? The three are compared on saved drives before anything is built. A package may be new
-   software, and is then the operator's to allow.
+4. Which public set of pictures fits A? Looked at on 2026-12-31: none is taken low and allows sending
+   without doubt. Open Images has open licences, but no depth and not only homes. ARKitScenes is real
+   homes with depth, but labels furniture only and is not clear on sending. The operator's own home,
+   photographed low, would be the truest.
+5. Which of the three mappers of section 4? And does the lidar stay on the robot for good, or only
+   until the depth picture alone is good enough?
