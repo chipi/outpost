@@ -160,6 +160,12 @@ def streams(sockets: dict) -> tuple:
     return tuple(s for s in STREAMS if s != "depth" or sockets.get("depth"))
 
 
+def no_floor(nav) -> list:
+    """Where a robot that draws its own map saw no floor (navcore.ground); [] for every other."""
+    own = getattr(nav, "_own", None)        # (a test takes one method alone, for a memory that is no navigator)
+    return own.no_floor() if own is not None else []
+
+
 class Navigator:
     kit = None               # what is a robot's own (navcore.interfaces.RobotKit), set by the class a robot builds: its plugin loader, joints, recovery
                              # numbers, the calibration event's extra keys; read at each use
@@ -786,11 +792,7 @@ class Navigator:
 
     def hazards(self) -> list:
         """The remembered drops: a cliff stop's points, measured edges, suspected cells."""
-        return self.drops + self.edges + self.suspects.points() + self._no_floor()
-
-    def _no_floor(self) -> list:
-        """Where a robot that draws its own map saw no floor (navcore.ground); [] for every other."""
-        return self._own.no_floor() if self._own is not None else []
+        return self.drops + self.edges + self.suspects.points() + no_floor(self)
 
     def costs_here(self, pose: tuple) -> CostGrid:
         """The cost map as the leg's plan sees it round pose: mapd's grid (the belief's frame), the memory's obstacle points
@@ -812,7 +814,7 @@ class Navigator:
             ahead = (pose[0] + self.kit.recovery.CREEP_M * math.cos(pose[2]), pose[1] + self.kit.recovery.CREEP_M * math.sin(pose[2]))
             room_now, room_ahead = clearance(costs, pose[:2], 0.5), clearance(costs, ahead, 0.5)
         except EmptyMap:
-            room_now, room_ahead = self.kit.recovery.projected_room(pose, self.blocked + self._no_floor(), self.kit.recovery.CREEP_M)
+            room_now, room_ahead = self.kit.recovery.projected_room(pose, self.blocked + no_floor(self), self.kit.recovery.CREEP_M)
         nearest_mm = self.range.nearest_mm()
         kind = self.kit.recovery.choose(attempt, nearest_mm, front, haz, self.kit.recovery.creep_gains_room(room_now, room_ahead, self.pivot_obstacle_m),
                                self.kit.recovery.arc_room_ok(room_now, self.fp.radius_m), arc_clear_mm=self.arc_clear_mm)
@@ -2236,7 +2238,7 @@ class Navigator:
     def semantic_points(self) -> list:
         """The semantic cost layer's points; none unless enable_objects(costs=True) or enable_perception: every grid the brain builds is
         then the one it built before objects existed."""
-        kept = list(self.keepout) + self._no_floor()      # no floor there, for a robot that draws its own map
+        kept = list(self.keepout) + no_floor(self)      # no floor there, for a robot that draws its own map
         if self.semantic is None or not (self.object_costs or self.sighted_costs):
             return kept
         seen = list(self.blocked)

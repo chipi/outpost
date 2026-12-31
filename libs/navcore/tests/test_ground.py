@@ -115,7 +115,6 @@ for _ in range(LOOKS):
 check("a hole in the camera's views is said once and planned again for", said.count("floor_missing") == 1 and m.plan_again(), said)
 
 other = types.SimpleNamespace(keepout=[(1.0, 2.0)], semantic=None, object_costs=False, sighted_costs=False, _own=None)
-other._no_floor = lambda: Navigator._no_floor(other)
 n = m.ground._floor.copy()
 m.sight({"captured_at_ns": 15, "points": [], "floor": [(3.0, 3.0)], "floor_missing": []})
 m.take()
@@ -148,7 +147,6 @@ fence.shut((1.0, 0.3), 0.15)
 near = [p for p in fence.points() if math.dist(p, (1.0, 0.3)) <= 0.2]
 check("an unseen place is closed with the unseen ones round it, and no seen one", len(near) > 15 and not any(fence._known(p) for p in near), len(near))
 core = types.SimpleNamespace(drops=[], edges=[], suspects=types.SimpleNamespace(points=lambda: []), _own=m)
-core._no_floor = lambda: Navigator._no_floor(core)
 check("a recovery is told of the hole as of a drop", Navigator.hazards(core) == m.no_floor() and len(m.no_floor()) > 1)
 beside = types.SimpleNamespace(no_floor=lambda: [(0.0, 0.2)])
 core._own = beside
