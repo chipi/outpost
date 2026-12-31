@@ -25,13 +25,16 @@ robot really turned between the two visits, from what it saw, whatever the odome
 crate knows this already (the loop's edge); its `recognised` event does not say it. The event gets
 two more fields: the time of the older view, and the turn between the two.
 
-For each recognised place:
+For each stretch between two visits:
 
-`seen turn - counted turn = drift x seconds + share x right turn`, with noise.
+`seen turn - counted turn = share x right turn + small constant drift x seconds + noise`
 
-- **drift** is what the stands leave of the gyro's drift in time. The connector learns the drift at
-  every stand and takes it off; what is left differs from stand to stand.
 - **share** is what the calibration left of the right turns.
+- **drift** is what the stands leave of the gyro's drift in time. The connector learns the drift at
+  every stand and takes it off; what is left differs from stand to stand. So most of it is noise
+  that grows with the seconds between the visits, and only a small part is the same all drive long.
+- The turns are counted **raw**, before any share is applied. A change in the middle of a stretch
+  would bend the count that began before it.
 
 ## Telling the two apart
 
@@ -41,8 +44,11 @@ right turns; a pivot to the right has many right turns and little time.
 
 - Both are estimated together (least squares with a starting belief), and the estimate carries its
   own uncertainty and how far the two are mixed up.
-- The starting belief is the calibration: share 0, with the calibration's own error. Drift 0, with
-  what the stands leave, taken from recorded stands and not guessed.
+- **Two places recognised one after the other are not two proofs.** They mostly look back over the
+  same stretch. Only stretches that do not overlap are used; where two overlap, the later one counts
+  from where the earlier one ended.
+- The starting belief is the calibration: share 0, with the calibration's own error. Constant drift
+  0, and the noise from what the stands leave, measured and not guessed (below).
 - **It does not know enough** while the share's uncertainty is above half of the starting one, or
   while the estimate is within two of its uncertainties of 0. Then nothing changes.
 - Two visits less than one full turn or 20 s apart are not used: they say less than their noise.
@@ -72,10 +78,13 @@ localisation is another plugin and does not change.
 
 ## Order, and what must hold
 
-1. **Offline.** The event's new fields, then the estimate over the five recorded drives, starting
-   from 0.02, 0.0238 and 0.0262. The rule: every drive under 20 cm from every start, by the
-   recognised places alone, and with 0.025 none gets worse by more than 2 cm. The simulator's own
-   numbers are used to judge and never to estimate.
+1. **Offline.** The event's new fields, then the estimate over the five recorded drives.
+   **Judged:** from 0.0238 and from 0.0262, the error a calibration leaves, every drive ends under
+   20 cm by the recognised places alone; from 0.025 none gets worse by more than 2 cm; a drive with
+   too few recognised places comes out as "changed nothing", with the numbers it has today.
+   **Reported only:** from 0.02 the share must move the right way. It cannot arrive: at most 0.0005
+   a change, and drive-2 recognised one or two places. The simulator's own numbers are used to judge
+   and never to estimate.
 2. **Wrong recognitions.** The same drives with one place in ten given a wrong turn, 5 to 20
    degrees off. The share must stay within 0.001 of what it was without them.
 3. **In the drive**, behind the profile's setting, with one drive that is not counted.
@@ -87,7 +96,12 @@ robot can have, and we say so.
 
 ## Open
 
-- What the stands leave of the drift: about 1 to 2 degrees in 100 s in four square drives; to be
-  measured from more stands before it is a starting belief.
+- What the stands leave of the drift. The five drives' recordings do not hold the raw gyro angle nor
+  the drift that the connector learned, so the robot's own readings cannot say it yet. By the
+  simulator's truth, which may size the noise and never enters the estimate: over 37 stretches of
+  45 s between two stands, 0.12 degrees on average and 0.14 of spread, one of 0.48 (drive-2 left
+  out: it mostly stood). That is little beside what 0.5 in 100 leaves of a drive's right turns, 15
+  to 50 degrees. To be measured from the robot's own readings with one long run of standing and
+  turning.
 - Whether left turns need a share of their own on a real gyro. In the simulator they do not.
 - The first recognised places come 60 to 120 s into a drive. Until then only the calibration helps.
