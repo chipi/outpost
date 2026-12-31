@@ -2,12 +2,14 @@
 here is recorded, reaches the navigator or its memory, or ends or pays for a goal. `seen` answers at once with the latest boxes and starts the next ask when none is out, so a page that calls it every
 second has a model asked at most once in PERIOD_S, and with no page open nothing is asked.
 
+Beside them, `standing`: what stands on the floor, from the distance picture alone (stands.py), new at every call and with no name. No model is asked for it, so it is there without one too.
+
 The model is the profile's `look_model`, one the installation says costs nothing (`gateway.free`): a reply that names a price ends the looking until the process is started again."""
 
 import threading
 import time
 
-from outpost_perception import colour, convert, imageclient
+from outpost_perception import colour, convert, imageclient, stands
 
 MAX_AGE_MS = 500        # the picture is the robot's own last render when it is this young: who watches takes no view from the navigator (libs/runner/CONTRACT.md)
 PERIOD_S, PERIOD_MAX_S = 5.0, 60.0       # chosen: from one ask to the next at the least, so at most 12 a minute, and one at a time; doubled for each ask in a row without an answer
@@ -15,7 +17,7 @@ WIDEST = 3.0            # chosen: a box over this many times as wide as the prof
 
 
 class Look:
-    def __init__(self, cfg, image_path, gateway, key: str, model: str, clock=time.monotonic, image=imageclient.image, say=lambda m: None):
+    def __init__(self, cfg, image_path, gateway=None, key: str | None = None, model: str | None = None, clock=time.monotonic, image=imageclient.image, say=lambda m: None):
         self.cfg, self.image_path, self.gateway, self.key, self.model = cfg, image_path, gateway, key, model
         self._clock, self._image, self._say = clock, image, say
         self._lock = threading.Lock()
@@ -34,7 +36,24 @@ class Look:
         return out
 
     def seen(self, names=()) -> dict:
-        """The latest boxes, `{status, model, boxes, captured_at_ns?, width?, height?, reason?}`, and the next ask on its way. `names`: what this home calls its things, asked for beside the profile's."""
+        """The latest boxes, `{status, model, boxes, captured_at_ns?, width?, height?, reason?, standing?}`, and the next ask on its way. `names`: what this home calls its things, asked for beside the profile's."""
+        standing = self._standing()
+        if self.model is None:
+            return {"status": "no_model", "boxes": [], **standing}
+        return {**self._named(names), **standing}
+
+    def _standing(self) -> dict:
+        """`{standing: {captured_at_ns, width, height, boxes}}` of the robot's last view, or {} when there is no distance picture."""
+        try:
+            got = self._image(self.image_path, max_age_ms=MAX_AGE_MS)
+        except imageclient.ImageError:
+            return {}
+        if got["status"] != "answer" or not got.get("depth"):
+            return {}
+        w, h = got["frame"]["width"], got["frame"]["height"]
+        return {"standing": {"captured_at_ns": got["frame"]["captured_at_ns"], "width": w, "height": h, "boxes": stands.boxes(got["depth"]["values"], w, h, got["intrinsics"], self.cfg.mount)}}
+
+    def _named(self, names) -> dict:
         if self.held():
             return {"status": "unavailable", "reason": "goal_asking", "boxes": [], "model": self.model}
         with self._lock:

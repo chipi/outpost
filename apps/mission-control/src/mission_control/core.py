@@ -38,6 +38,7 @@ PLACE_POLL_S = 0.5          # how often a queued run asks its navigator server f
 PLACE_FAILS = 10            # polls in a row with no answer before a placement is called lost
 PLACE_STALL_S = 540.0       # a placement that has not moved (its shown state, its host's progress step) for this long fails the run; never a bound on the total: the duck's up or place may take 12 restarts of 420 s. The referee gives up on the host service after 480 s with no step (navapi.PLACE_STALL_S), so its own answer is read first
 SEEN_WITHIN_M = 10.0        # a thing named in the live picture is no farther from the robot than this: past it the numbers are not a depth camera's
+REMEMBERED_WITHIN_M = 0.3       # chosen: a thing that stands this near a remembered place is that thing (places came out 0.07 and 0.08 m off, 2026-12-31)
 LOOKED_FOR, LOOKED_FOR_MAX = re.compile(r"[^\W\d_][\w' -]{0,39}"), 20      # what a home calls a thing, as the camera process takes a name (outpost_perception.control)
 PLANNED_KEEP = 256          # how many planned goals are remembered, for the run that is made from one (RFC-0053 part 5)
 LEFTOVER_CANCEL_S = 3.0     # at most this long at start for the navigators to take the cancel of a run the last process left
@@ -320,8 +321,22 @@ class MissionControl:
             return {"status": "unavailable", "reason": f"{type(exc).__name__}: {exc}"[:300], "boxes": []}
         if "error" in got:
             return {"status": "unavailable", "reason": str(got["error"].get("message"))[:300], "boxes": []}
-        pose = self._pose_at(rt, got.get("captured_at_ns"))
-        return got if pose is None else {**got, "boxes": [{**b, "place": _seen_from(pose, b["at"])} if b.get("at") else b for b in got["boxes"]]}
+        got = self._placed(rt, got)
+        if got.get("standing"):
+            there = self._placed(rt, got["standing"])
+            got = {**got, "standing": {**there, "boxes": [{**b, **self._remembered_at(site, b["place"])} if b.get("place") else b for b in there["boxes"]]}}
+        return got
+
+    def _placed(self, rt, said: dict) -> dict:
+        """`said` ({boxes, captured_at_ns}) with each box that has a distance given its `place`, [x, y] in the site frame, when the robot's own was known at that picture."""
+        pose = self._pose_at(rt, said.get("captured_at_ns"))
+        return said if pose is None else {**said, "boxes": [{**b, "place": _seen_from(pose, b["at"])} if b.get("at") else b for b in said["boxes"]]}
+
+    def _remembered_at(self, site: str | None, place: list) -> dict:
+        """{known: the name} of the thing this home remembers at `place`, the nearest within REMEMBERED_WITHIN_M, or {}."""
+        near = [(math.dist(place, (o["x"], o["y"])), o["note"]["is"]["value"]) for o in (self.sites.objects(site) if site is not None else []) if (o["note"].get("is") or {}).get("value")]
+        d, name = min(near, default=(math.inf, None))
+        return {"known": str(name).replace("_", " ")} if d <= REMEMBERED_WITHIN_M else {}
 
     @staticmethod
     def _pose_at(rt, ns) -> dict | None:
