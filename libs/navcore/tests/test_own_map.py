@@ -128,6 +128,15 @@ check("a fix at the end of the drive is taken", p.fix(record) is True and near(p
 after = ahead(p.pose(), wall_at(p.grid()))
 check("after the correction the pose and the grid agree: the wall is where it was for the robot (the map moved with the pose)", near(after, before, 1e-9) and p.map_counter == 1, (before, after))
 
+# the map is asked for after the process has put it right and before the navigator has taken the place that goes with it (another thread asks)
+before = ahead(p.pose(), wall_at(p.grid()))
+svc.grid = {**wall_grid(2.4 + 0.3, -0.2 + 0.25, -0.1 + 0.3, -1.7 + 0.25), "map": 2, "at": {"pose": {"x": 1.7, "y": 0.05, "yaw": 0.0}, "t_ns": 2 * S}}
+between = ahead(p.pose(), wall_at(p.grid()))
+check("a map put right before its place is taken: the wall does not jump for the robot", near(between, before, 1e-9), (before, between))
+svc.map = 2
+svc.at(1.7, 0.05, 0.0, 2 * S)
+check("... nor when the place is taken", p.fix(record) is True and near(ahead(p.pose(), wall_at(p.grid())), before, 1e-9), (before, ahead(p.pose(), wall_at(p.grid()))))
+
 # a nudge moves the belief; the grid goes with it
 before, pose0, w1 = ahead(p.pose(), wall_at(p.grid())), p.pose(), wall_at(p.grid())
 p.nudge(0.2, 0.1)

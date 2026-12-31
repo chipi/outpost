@@ -18,7 +18,7 @@ from slam.process import MapperGone
 
 STALE_S = 3.0           # the odometry may go this far with no view answered before the pose is called lost: the method's own setting, a few views at the 5 a second asked for
 HOLD_VIEWS = 8          # views waiting for the odometry to reach them, at most; the oldest are dropped
-WORK = 256              # items waiting for the worker, at most: past it the oldest odometry is dropped, which a mapper that is behind cannot use anyway
+WORK = 256              # items waiting for the worker, at most: past it what the robot sends is left out, never a map asked for or the stop
 
 
 class Refused(Exception):
@@ -36,6 +36,7 @@ class Mapping:
         self._answer: Answer | None = None
         self._gone: str | None = None
         self._first_odom_ns = self._odom_ns = None
+        self._heard_ns = None           # the newest odometry the robot sent, whether the worker got to it or not: how old an answer is
         self._pending: list = []
         self._last_view_ns = -1
         self.counts = {"views": 0, "moved": 0, "refused": 0, "dropped": 0}
@@ -51,23 +52,19 @@ class Mapping:
 
     # ---- what comes in: from any thread ------------------------------------------------------------------------------
     def moved(self, m: Moved) -> None:
+        with self._lock:
+            self._heard_ns = m.t_ns
         self._put(("moved", m))
 
     def view(self, v: View) -> None:
         self._put(("view", v))
 
     def _put(self, item) -> None:
-        while True:
-            try:
-                self._work.put_nowait(item)
-                return
-            except queue.Full:
-                try:
-                    self._work.get_nowait()          # the oldest goes: the worker is far behind, or the mapper is gone
-                    with self._lock:
-                        self.counts["dropped"] += 1
-                except queue.Empty:
-                    pass
+        try:
+            self._work.put_nowait(item)
+        except queue.Full:
+            with self._lock:
+                self.counts["dropped"] += 1
 
     # ---- the worker ---------------------------------------------------------------------------------------------------
     def _run(self) -> None:
@@ -87,7 +84,7 @@ class Mapping:
                     self._pending = [*self._pending, item][-HOLD_VIEWS:]
                     self._flush()
                 elif kind == "map":
-                    item["map"] = self._mapper.map()
+                    item["map"], item["answer"] = self._mapper.map(), self._answer
                     item["done"].set()
             except (MapperGone, Exception) as exc:      # noqa: B014 - a bug here must end in a reason on the socket, not in a worker that is silently gone
                 self._end(str(exc) if isinstance(exc, MapperGone) else f"the mapping process failed: {type(exc).__name__}: {exc}")
@@ -143,7 +140,7 @@ class Mapping:
     # ---- what goes out ------------------------------------------------------------------------------------------------
     def status(self) -> dict:
         with self._lock:
-            a, gone, odom, first = self._answer, self._gone, self._odom_ns, self._first_odom_ns
+            a, gone, odom, first = self._answer, self._gone, self._heard_ns, self._first_odom_ns
             since = (odom - (a.t_ns if a else first)) / 1e9 if odom is not None and (a or first is not None) else 0.0
             if gone is not None:
                 state = {"pose": None, "t_ns": None, "state": "lost", "why": gone, "spread": None}
@@ -167,8 +164,9 @@ class Mapping:
             raise Refused("the map was not given in time")
         if "error" in got:
             raise Refused(f"no map: {got['error']}")
-        m = got["map"]
-        return {"res_m": m.res_m, "origin": list(m.origin), "width": m.width, "height": m.height, "cells": m.cells, "map": m.map, "t_ns": m.t_ns}
+        m, a = got["map"], got["answer"]
+        at = None if a is None or a.state == "lost" else {"pose": dict(zip(("x", "y", "yaw"), a.pose)), "t_ns": a.t_ns}
+        return {"res_m": m.res_m, "origin": list(m.origin), "width": m.width, "height": m.height, "cells": m.cells, "map": m.map, "t_ns": m.t_ns, "at": at}
 
     def stop(self) -> None:
         self._work.put(("stop", None))

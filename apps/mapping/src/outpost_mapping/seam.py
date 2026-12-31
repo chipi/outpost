@@ -4,7 +4,7 @@
     map.status    {state: {pose: {x, y, yaw} | null, t_ns, state: "ok" | "unsure" | "lost", spread, why?}, map, events, counts, mapper}
                   `pose` is the mapper's, in its own frame (which begins where the robot stood at its first movement), at `t_ns`, the instant of the view it was found for: only with `ok` and `unsure`, and null with `lost`, whose `why` says why.
                   `map` counts up each time the whole map was put right; `spread` is the 3 by 3 covariance of x, y and yaw
-    map.grid      {res_m?} -> {res_m, origin: [x, y], width, height, cells, map, t_ns}: rows from the lowest y, `#` wall, `.` free, `?` not seen, in the same frame as the pose. `res_m` is the mapper's own: the answer says it,
+    map.grid      {res_m?} -> {res_m, origin: [x, y], width, height, cells, map, t_ns, at: {pose, t_ns} | null}: `at` is the place the map was drawn round; rows from the lowest y, `#` wall, `.` free, `?` not seen, in the same frame as the pose. `res_m` is the mapper's own: the answer says it,
                   and a different one asked for is not made (the client resamples)
 """
 

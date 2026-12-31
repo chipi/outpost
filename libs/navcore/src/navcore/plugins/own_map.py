@@ -18,7 +18,7 @@ The map's cell is the process's. The planner reads cells of its own size: a mapp
 """
 
 from navcore.decision import decision
-from navcore.frames import move_grid
+from navcore.frames import compose, inverse, move_grid
 
 from .dead_reckoning import FIX, DeadReckoning
 
@@ -96,4 +96,16 @@ class OwnMap(DeadReckoning):
         if g is None:
             at = (self.pose() or (0.0, 0.0, 0.0))[:2]
             return {"res_m": UNSEEN_CELL_M, "origin": [at[0], at[1]], "width": 1, "height": 1, "cells": "?"}
-        return move_grid(g, self.belief.delta()) if frames_on else g
+        return move_grid(g, self._between(g)) if frames_on else g
+
+    def _between(self, g: dict) -> tuple | None:
+        """The belief's frame against the grid's. A map put right since the last fix was taken stands in a frame the belief is not in yet: the place that
+        came with it says how the two lie, so no wall jumps before `fix` moves the belief and the memory together."""
+        at = g.get("at")
+        if at is None or g.get("map") == self.map_counter or self.belief.map_from_odom is None:
+            return self.belief.delta()
+        t_ns, odom = min(list(self.belief._odom), key=lambda e: abs(e[0] - at["t_ns"]), default=(None, None))
+        if t_ns is None or abs(t_ns - at["t_ns"]) > 100_000_000:        # as Localizer.on_fix pairs them
+            return self.belief.delta()
+        p = at["pose"]
+        return compose(self.belief.map_from_odom, inverse(compose((p["x"], p["y"], p["yaw"]), inverse(odom))))

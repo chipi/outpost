@@ -3,6 +3,7 @@ odometry's advance, never a clock), and what is never said: a pose with `lost`, 
 Run: cd apps/mapping && uv run --frozen python tests/test_mapping.py"""
 
 import math
+import threading
 import time
 
 from outpost_mapping import mapping
@@ -84,7 +85,7 @@ c = m.status()["counts"]
 check("a movement or a view that is not finite is refused and counted, and the mapper goes on", c["refused"] == 2 and f.closed == 0 and m.status()["mapper"]["ended"] is None, c)
 
 g = m.grid()
-check("map.grid is the mapper's map in the socket's words", g == {"res_m": 0.05, "origin": [-0.1, 0.2], "width": 2, "height": 1, "cells": "#.", "map": 4, "t_ns": 7}, g)
+check("map.grid is the mapper's map in the socket's words", g == {"res_m": 0.05, "origin": [-0.1, 0.2], "width": 2, "height": 1, "cells": "#.", "map": 4, "t_ns": 7, "at": {"pose": {"x": 3.0, "y": 0.0, "yaw": 0.0}, "t_ns": 7 * S}}, g)
 
 # time is the messages': nothing but the odometry makes a good state old
 m.moved(Moved(8 * S + 2 * S, 4.0, 0.0, 0.0))
@@ -135,5 +136,31 @@ t = time.monotonic()
 for i in range(2000):
     m.moved(Moved(5 * S + i, 2.0, 0.0, 0.0))
 check("a robot that goes on sending to a mapper that is gone is never held up", time.monotonic() - t < 5.0, time.monotonic() - t)
+m.stop()
+
+# a mapper that hangs: what the robot has sent since tells how old the answer is, not what the worker got to
+f, m = make()
+m.moved(Moved(1 * S, 0.0, 0.0, 0.0))
+m.view(view(1 * S))
+wait_for(lambda: m.status()["state"]["state"] == "ok")
+go = threading.Event()
+answer = f.view
+f.view = lambda v: (go.wait(20), answer(v))[1]
+m.view(view(2 * S))
+for i in range(1, 9):
+    m.moved(Moved(2 * S + i * S // 2, 0.1 * i, 0.0, 0.0))
+time.sleep(0.2)
+st = m.status()["state"]
+check("a mapper that hangs is lost once the robot has moved on for the limit, while it is still being waited for", st["state"] == "lost" and st["pose"] is None and "5.0 s" in st["why"], st)
+got = []
+asker = threading.Thread(target=lambda: got.append(m.grid()))
+asker.start()
+time.sleep(0.2)
+for i in range(600):
+    m.moved(Moved(6 * S + i, 1.0, 0.0, 0.0))
+go.set()
+asker.join(6)
+check("a map asked for while the odometry piles up is still given", got and got[0]["cells"] == "#.", got)
+check("the map comes with the place it was drawn round, so that who reads it can put both right at once", got and got[0]["at"] == {"pose": {"x": 0.1, "y": 0.0, "yaw": 0.0}, "t_ns": 2 * S}, got)
 m.stop()
 check.done()
