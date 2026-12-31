@@ -1,4 +1,4 @@
-"""The capability plugins any robot may name (RFC-0038 D8, step 7a): `diffdrive@1`, `range1d@1`, `dead_reckoning@1`, `looking@none` and
+"""The capability plugins any robot may name (RFC-0038 D8, step 7a): `diffdrive@1`, `range1d@1`, `dead_reckoning@1`, `own_map@1` (a map it draws itself), `looking@none` and
 the local controller `rules@1`. Step 9 built the first four for the NXT and the EV3 (as `lego_lab`); they are named for what they do, not for
 a robot. Each answers a navcore.interfaces Protocol; a robot's numbers are its profile's. This package imports no robot, no runner and no
 host library (scripts/check_boundaries.py).
@@ -16,10 +16,11 @@ from .dead_reckoning import DeadReckoning
 from .diffdrive import DiffDrive
 from .looking import NoLooking
 from .map_fix import MapFix
+from .own_map import OwnMap
 from .range1d import Range1d
 from .rules import Rules
 
-PLUGINS = {cls.ident: cls for cls in (DiffDrive, Range1d, DeadReckoning, MapFix, NoLooking, Rules)}
+PLUGINS = {cls.ident: cls for cls in (DiffDrive, Range1d, DeadReckoning, MapFix, OwnMap, NoLooking, Rules)}
 INTERFACES = {"locomotion": Locomotion, "range_sensing": RangeSensing, "localisation": Localisation, "looking": Looking,
               "local_controller": LocalController}
 
