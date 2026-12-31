@@ -265,6 +265,32 @@ reads 2.5 % short, the same on every drive measured, so it can be calibrated. **
 out:** counting a full turn on the spot as coming back to a known place. It halved depth's error
 in the made-up homes and changed nothing clear on these ten drives.
 
+### Both ways in Pollen's home: the depth camera alone, and the lidar (2026-12-31)
+
+**The operator's goal of 2026-12-31: a robot with a depth camera alone does SLAM too.** The lidar
+is better; both are options, both are built and both are tested. Four routes through the six rooms
+of `scenes/apartment` with the right turns corrected (docs/wip/EV3-DRIFT.md), driven on the known
+map and mapped afterwards from the recording, the two sensors rendered:
+
+| Error of the place, m, the four routes | Typical | Largest | Tilt of the whole map |
+| --- | --- | --- | --- |
+| Lidar, lined up by its start | 0.02 to 0.04 | 0.06 to 0.10 | not measured |
+| Depth camera, lined up by its start | 0.27 to 0.31 | 0.44 to 0.57 | 4 to 5 degrees |
+| Depth camera, the shape of the map alone | 0.03 to 0.04 | 0.17 to 0.18 | taken out |
+| Depth camera, the first leg's drift taken out, lined up by its start | 0.03 to 0.11 | 0.14 to 0.27 | under 0.5 degrees |
+
+Most of the depth camera's error was one tilt of the whole map: the robot set off before it had
+learnt its gyro's drift. A tilted map is still a good map for the robot that drew it. So a robot
+stands before its first move. The last row is computed (the measured drift of the first 12 s is
+taken out), not driven. Without the correction of right turns the shape is off by up to 0.38 to
+0.60: the depth camera needs it, the lidar does not. The mapper trusts a depth view less than a
+lidar's (sigma 0.05 against 0.015); 0.02 for depth was worse (largest 0.14 to 0.34).
+
+**Tried on the same routes and left out:** a full turn on the spot in each room, and several views
+joined into a wide one before they are matched. The turns changed nothing clear; the joined views
+made the map worse. **Not covered:** one home, one route, no driving on the map that is being
+drawn, and no real depth camera: what an OAK-D Lite measures on blank walls is still unknown.
+
 ### Several robots, one unknown home: what limits each
 
 The operator's test of the whole, 2026-12-31. Each robot is put in the simulated apartment,
