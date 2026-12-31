@@ -8,7 +8,8 @@ differs between environments (`sim`, `real`): a variant is merged on the base an
 
 Rules the validator holds (RFC-0020 PHASE3-PREP §A2):
   - unknown fields are errors, at every level;
-  - `plugins` names every interface the blocks need (`locomotion`, `range_sensing`, `localisation`, `looking`) as `name@version`;
+  - `plugins` names every interface the blocks need (`locomotion`, `range_sensing`, `localisation`, `looking`) as `name@version`; `localisation_live`
+    may name a second localisation, the one a run uses when it draws its own map (RFC-0069), beside `localisation`, the one used with a known map;
   - a number that differs between variants sits in a block that carries `measured` and `why` (how it was measured, and what it fixed);
   - each of the error budget's terms is whole, in the base or a variant: value, stat, n, procedure, measured, why (RFC-0034 3.1);
     one not measured (value null) has no stat or n, a derived one (stat `derived: ...`) no n or procedure;
@@ -187,6 +188,9 @@ def check_rates(rates) -> dict:
 PROFILE_VERSION = 4
 ENVIRONMENTS = ("sim", "real")
 INTERFACES = ("locomotion", "range_sensing", "localisation", "looking", "local_controller")
+# a second name for an interface, not an interface: the localisation a run uses when it draws its own map (`map_mode: live`, RFC-0069), while `plugins.localisation` stays the one used
+# with a known map. It names a plugin of the localisation interface and needs `plugins.localisation` beside it; navcore.plugins.load takes it only when asked for the live map
+LIVE_LOCALISATION = "localisation_live"
 # the blocks that need an interface's plugin: a profile with the block names the plugin
 NEEDS = {"locomotion": "locomotion", "sensors": "range_sensing", "localisation": "localisation", "looking": "looking"}
 # `looking@none` is the one name with no version: a robot that cannot look (RFC-0038 section 3.3); loosening the pattern keeps every file read before
@@ -822,9 +826,11 @@ def _check_one(p: dict, where: str) -> None:
     plugins = p["plugins"]
     if not isinstance(plugins, dict):
         raise FormatError(f"{where}.plugins must be an object of interface: name@version")
-    extra = set(plugins) - set(INTERFACES)
+    extra = set(plugins) - set(INTERFACES) - {LIVE_LOCALISATION}
     if extra:
-        raise FormatError(f"{where}.plugins: unknown interfaces {sorted(extra)} (the interfaces are {list(INTERFACES)})")
+        raise FormatError(f"{where}.plugins: unknown interfaces {sorted(extra)} (the interfaces are {list(INTERFACES)}, and {LIVE_LOCALISATION} for the localisation of a run with a map of its own)")
+    if LIVE_LOCALISATION in plugins and "localisation" not in plugins:
+        raise FormatError(f"{where}.plugins.{LIVE_LOCALISATION} is the localisation used with a map the robot draws itself: plugins.localisation, the one used with a known map, must be named too")
     for k, v in plugins.items():
         if k == "local_controller" and isinstance(v, str) and LEARNED.match(v):
             continue

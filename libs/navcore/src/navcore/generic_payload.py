@@ -3,7 +3,10 @@ is their payload, RFC-0021 §3): the courses' navigator, one process per course 
 robot's own sockets are all it is given; no robot package is installed for these robots.
 
     python -m navcore.generic_payload --robot CONNECTOR.sock --depth RANGE.sock --bind P.sock --out DIR --data DATA --scene S --name N --profile FILE
-        [--variant sim] [--client NAME] [--map-file GRID.yaml --map-sha256 HEX --map-source scene --start-pose X,Y,YAW]
+        [--variant sim] [--client NAME] [--map SOCK] [--map-file GRID.yaml --map-sha256 HEX --map-source scene --start-pose X,Y,YAW]
+
+`--map SOCK` is the mapping process's socket (RFC-0069): the robot draws its own map, its localisation is the profile's `plugins.localisation_live` (else `plugins.localisation`), and the payload takes
+the goal kind `explore`, which it takes only when its localisation draws a map (`live_map`).
 
 A robot with no live map (its localisation draws none: dead reckoning) plans on the prior map the course hands it with `--map-file` and stands at `--start-pose` on
 it, as a goal's `map` and `start_pose` do for the navigator API (RFC-0040 S1, `navcore.server.GoalRun`); the course reads the scene, the navigator never does
@@ -26,14 +29,17 @@ STATE_WAIT_S = 10.0         # how long the payload waits for the robot's first s
 
 class Payload(core.Payload):
     name, version = NAME, VERSION
-    kinds = ("point",)          # no live map to explore with: a goal to a point on the map it was given
+    kinds = ("point",)          # no live map to explore with: a goal to a point on the map it was given; `explore` is added when the localisation draws a map (__init__)
 
     def __init__(self, sockets: dict, out: Path, data: Path, scene: str, name: str, variant: str | None, profile: Path, client: str | None = None,
                  depth_impairment: int | None = None, local_controller: dict | None = None, prior: dict | None = None):
-        """`prior`: {"file": the grid's YAML, "sha256", "source", "start": (x, y, yaw)}: the map this run plans on, the robot standing at `start` on it."""
+        """`prior`: {"file": the grid's YAML, "sha256", "source", "start": (x, y, yaw)}: the map this run plans on, the robot standing at `start` on it. A `map` socket among `sockets`: the robot draws its own map."""
         self.variant, self.path, self.client, self.local_controller, self.prior = variant, profile, client, local_controller, prior
+        self.live = "map" in sockets
         self.depth_impairment = {"enabled": True, "seed": depth_impairment} if depth_impairment is not None else None
         super().__init__(sockets, out, data, scene, name)
+        if self.nav.localisation.live_map:
+            self.kinds = ("point", "explore")
 
     def _profile(self):
         return load(self.variant, self.path)
@@ -46,7 +52,7 @@ class Payload(core.Payload):
                              frame_kind=runlog.RANGE_FRAME)
 
     def new_navigator(self, sockets: dict):
-        nav = type("CoreNavigator", (CoreNavigator,), {"kit": kit(self._profile())})(
+        nav = type("CoreNavigator", (CoreNavigator,), {"kit": kit(self._profile(), self.live)})(
             sockets, self._profile, log=self.out / "ticks.jsonl", runlog=self.runlog, client=self.client, depth_impairment=self.depth_impairment,
             local_controller=self.local_controller)
         try:
@@ -102,6 +108,7 @@ def main() -> None:
     ap.add_argument("--clock", type=Path, metavar="SOCK", help="a stepped run's clock (RFC-0062), served by the simulator's gate program: every wait is on it. In a simulator only")
     ap.add_argument("--view", type=Path, metavar="SOCK", help="where views of distances are asked for (`range.view`): a localisation that is put right on a known map by them")
     ap.add_argument("--perception", type=Path, metavar="SOCK", help="the perception process's socket (contract 1.13): only for a robot whose profile has a perception sensor")
+    ap.add_argument("--map", type=Path, metavar="SOCK", help="the mapping process's socket (RFC-0069): the robot draws its own map, and its localisation is the profile's plugins.localisation_live")
     core.add_inputs_arg(ap)
     a = ap.parse_args()
     if a.camera:
@@ -122,7 +129,8 @@ def main() -> None:
             ap.error("--clock is a simulator's: a real robot's time is real")
         use(steppedclock.Remote(a.clock))
     with steppedclock.counted(current(), "nav-start", drives=True):        # it waits for the robot's first state
-        sockets = {"robot": a.robot, "depth": a.depth, **({"perception": a.perception} if a.perception else {}), **({"view": a.view} if a.view else {})}
+        sockets = {"robot": a.robot, "depth": a.depth, **({"perception": a.perception} if a.perception else {}), **({"view": a.view} if a.view else {}),
+                   **({"map": a.map} if a.map else {})}
         core.keep_inputs(a.inputs, sockets, NAME, VERSION, a.variant)
         payload = Payload(sockets, a.out, a.data, a.scene, a.name, a.variant, a.profile, client=a.client,
                           depth_impairment=a.depth_impairment, prior=prior)

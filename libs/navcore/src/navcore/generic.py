@@ -2,7 +2,7 @@
 and the EV3's, whose plugin set is `navcore.plugins` and whose profile names it. No robot package is installed for them: this module is
 what their registration's `navigator_api` runs, behind `outpost-runner referee`.
 
-    python -m navcore.generic --robot CONNECTOR.sock --depth RANGE.sock --bind API.sock --data DIR --out DIR --profile FILE [--variant sim]
+    python -m navcore.generic --robot CONNECTOR.sock --depth RANGE.sock --bind API.sock --data DIR --out DIR --profile FILE [--variant sim] [--map MAP.sock]
 
 The server, its methods and its goal runs are navcore.server's. What a robot gives them here is read from its profile and nothing else: the
 robot's name (the profile's `id`: the first part of its runs' keys), the run's robot record (that name and the footprint), the plugin set
@@ -11,6 +11,9 @@ robot's `move_limited_by`, the joints its profile names (`joints.names`: those i
 a profile that names none) and no IMU or body (a robot whose state carries none, and nothing here checks that against its state), and its sensor's
 frames are `range_frame` records (a 1-D range sensor: `navcore.runlog.RANGE_FRAME`). The robot has no recovery to attempt
 (`MAX_ATTEMPTS` 0: none is measured for it, and the numbers of a recovery are a robot's), no calibration procedure and no map service.
+
+`--map SOCK` is the map the robot draws itself (RFC-0069): the socket of the mapping process, handed to the navigator as `sockets["map"]`, and the localisation is the profile's `plugins.localisation_live`
+(else its `plugins.localisation`) in place of `plugins.localisation`. Without it nothing changes.
 
 A profile that names a plugin the core does not have is refused at the first goal, naming it (`navcore.plugins.load`); such a robot gives its
 own package and its own command, as the duck does."""
@@ -48,9 +51,9 @@ class CoreNavigator(Navigator):
         super().__init__(*args, nav_fixes=nav_fixes, **kwargs)
 
 
-def kit(profile) -> RobotKit:
-    """The core's kit with the joints this profile names."""
-    return dataclasses.replace(KIT, joints=tuple(profile.get("joints.names", ())))
+def kit(profile, live: bool = False) -> RobotKit:
+    """The core's kit with the joints this profile names; `live`: its localisation is the one for a map the robot draws itself (navcore.plugins.load)."""
+    return dataclasses.replace(KIT, joints=tuple(profile.get("joints.names", ())), **({"load_plugins": lambda p: plugins.load(p, live=True)} if live else {}))
 
 
 def load(variant: str | None, path):
@@ -81,7 +84,7 @@ class GoalRun(core.GoalRun):
 
     def new_navigator(self, out: Path):
         srv = self.server
-        return type("CoreNavigator", (CoreNavigator,), {"kit": kit(srv.profile())})(
+        return type("CoreNavigator", (CoreNavigator,), {"kit": kit(srv.profile(), srv.live)})(
             srv.links, srv.profile, log=out / "ticks.jsonl", runlog=self.runlog, client=srv.client, depth_impairment=srv.depth_impairment)
 
 
@@ -96,6 +99,7 @@ class NavServer(core.NavServer):
         if depth_impairment is not None and variant != "sim":
             raise ValueError(f"--depth-impairment is the simulator's: the {variant or 'real'!r} robot's range frames are not impaired")
         self.variant, self.path = variant, profile
+        self.live = "map" in sockets            # the map socket is the mapping process's: the robot draws its own map
         self.depth_impairment = {"enabled": True, "seed": depth_impairment} if depth_impairment is not None else None
 
     def profile(self):
@@ -109,7 +113,7 @@ class NavServer(core.NavServer):
         return float(self.profile().get("localisation.odometry.scale", 1.0))
 
     def range_sensing(self):
-        return KIT.load_plugins(self.profile())["range_sensing"]
+        return kit(self.profile(), self.live).load_plugins(self.profile())["range_sensing"]
 
 
 def main() -> None:
@@ -129,6 +133,7 @@ def main() -> None:
     ap.add_argument("--clock", type=Path, metavar="SOCK", help="a stepped run's clock (RFC-0062), served by the simulator's gate program: every wait is on it. In a simulator only")
     ap.add_argument("--view", type=Path, metavar="SOCK", help="where views of distances are asked for (`range.view`): a localisation that is put right on a known map by them")
     ap.add_argument("--perception", type=Path, metavar="SOCK", help="the perception process's socket (contract 1.13): only for a robot whose profile has a perception sensor")
+    ap.add_argument("--map", type=Path, metavar="SOCK", help="the mapping process's socket (RFC-0069): the robot draws its own map, and its localisation is the profile's plugins.localisation_live")
     args = ap.parse_args()
     if args.perception and (why := perception_refused(args.variant, args.profile)):
         ap.error(why)
@@ -136,7 +141,8 @@ def main() -> None:
         if args.variant != "sim":
             ap.error("--clock is a simulator's: a real robot's time is real")
         use(steppedclock.Remote(args.clock))
-    links = {"robot": args.robot, "depth": args.depth, **({"perception": args.perception} if args.perception else {}), **({"view": args.view} if args.view else {})}
+    links = {"robot": args.robot, "depth": args.depth, **({"perception": args.perception} if args.perception else {}), **({"view": args.view} if args.view else {}),
+             **({"map": args.map} if args.map else {})}
     nav = NavServer(links, args.data, args.out, args.scene, args.client, args.variant, args.profile,
                     args.depth_impairment)
     core.serve(nav, args.bind, args.inputs)
