@@ -423,6 +423,17 @@ check("... and a zero or a backward one: 0 stays 0, -0.05 stays -0.05; yaw and v
 check("floor does not touch the brake or a pivot or an idle tick: the brake from a crawl still reaches zero, a pivot passes, no request is zero",
       floored._twist([0.1, 0.0, 0.0]).vx == 0.1 and floored.command(Twist(0.0, 1.2), [(frame(), 0.0)], body_state(), Twist()) == Twist(0.0, 1.2)
       and floored.command(Twist(0.0, 0.0), [(frame(), 0.0)], body_state(), Twist()) == Twist(0.0, 0.0), floored.decision)
+PULL = write_onnx(tmp / "pull.onnx", [0.0] * (1343 * 3), [-1.0, 0.0, 0.0], input_name="observations", output_name="residuals")
+stopper, sent, speeds = learned(PULL, 50, floor=True), Twist(0.3, 0.0), []
+for _ in range(5):
+    sent = stopper.command(Twist(0.3, 0.0), [(frame(), 0.0)], body_state(), sent)
+    speeds.append(round(sent.vx, 3))
+check("floor on, a model that asks for a stop gets one: the lift is on the way to the legs only, its own command goes on falling under 0.2",
+      speeds == [0.2, 0.2, 0.0, 0.0, 0.0], speeds)
+capped = learned(PULL, 50, floor=True)
+capped.command(Twist(0.3, 0.0), [(frame(), 0.0)], body_state(), Twist(0.2, 0.0))
+check("... and when what was applied is not what it sent (a guard's stop), the applied is what it goes on from",
+      capped.command(Twist(0.3, 0.0), [(frame(), 0.0)], body_state(), Twist(0.3, 0.0)).vx == 0.2)
 check("floor off and on name themselves differently: the ident and describe say floor only when on, after lateral",
       floored.ident == f"learned@{floored.sha256[:8]}-floor" and floored.describe()["floor"] is True and "floor" not in push.describe()
       and learned(PUSH, 50, lateral=True, floor=True).ident == f"learned@{floored.sha256[:8]}-lateral-floor")
