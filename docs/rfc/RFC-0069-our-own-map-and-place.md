@@ -242,6 +242,29 @@ three maps drawn in each of three homes and ten drives on each: of 90, at most 6
 on the true map, by the truth and not by the robot's belief, with no more touches. This changes
 how the robot drives, so it is compared before and after.
 
+### Depth against lidar on real drives of the simulated robot (2026-12-31)
+
+Ten saved drives of the camera robot in four made homes (14 to 59 m, 4 to 10 minutes, its gyro's
+faults on) were seen again: its own odometry from the recording, its true pose from the
+simulator's log, and what each sensor would have measured there, rendered. Both sensors so had the
+same drives. The rendered depth has an error of 1 % of the distance, the lidar 15 mm; neither is
+measured on the devices.
+
+| Largest error of the place on a drive, m | Least of ten | Most of ten | Drives on which it was lost |
+| --- | --- | --- | --- |
+| Wheels and gyro alone | 0.40 | 4.49 | |
+| Lidar | 0.05 | 0.17 | 0 |
+| Depth camera | 0.20 | 3.31 | 3 |
+| Depth camera, right turns corrected, 20 % too little | 0.09 | 0.40 | 0 |
+| Depth camera, right turns corrected, 20 % too much | 0.09 | 0.59 | 0 |
+
+**Why depth fails:** its field is 69 degrees wide. The lidar cut to that field fails alike, at 4 m
+of reach and at 12 m; cut to a half circle, or to 0.8 to 4 m all round, it does not. **What bends
+the drive:** the navigator already takes the gyro's drift out; what is left is that a right turn
+reads 2.5 % short, the same on every drive measured, so it can be calibrated. **Tried and left
+out:** counting a full turn on the spot as coming back to a known place. It halved depth's error
+in the made-up homes and changed nothing clear on these ten drives.
+
 ### Several robots, one unknown home: what limits each
 
 The operator's test of the whole, 2026-12-31. Each robot is put in the simulated apartment,
