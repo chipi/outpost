@@ -3,8 +3,9 @@
 **Status:** Accepted by the operator, 2026-12-31, with Rust in the repository: the whole design
 and its plan. The operator asked for a module of our own, on settled principles, that works
 without a lidar, runs in the simulator without knowing the map, can be watched and compared in the
-Observatory, and whose mapper can be changed for another. The robotics lab (twice) and an advisor
-reviewed it the same day. Not built: step 0, the trial, is running.
+Observatory, and whose mapper can be changed for another. The robotics lab and an advisor reviewed
+it the same day. **Built:** step 0 (`maploc` is the base) and the module of step 1 with its
+made-up homes, on the branch `map-module`. Not built: the rest.
 **Belongs to:** [RFC-0068](RFC-0068-the-robot-knows-the-home.md), whose first day needs a map.
 **Builds on:** [RFC-0040](RFC-0040-locations-and-prior-maps.md) (a site holds its maps),
 [RFC-0038](RFC-0038-navigator-for-any-robot.md) (localisation as a plugin),
@@ -67,9 +68,23 @@ changes need someone who reads Rust, which the agents do. Cargo is on this machi
 already compiles Pollen's programs for the simulator. The licence text stays with the code, and
 changed files say so.
 
-**A trial comes first.** Not known yet: whether the core builds outside Pollen's repository, and
-whether loop closure stays safe when places are kept while driving. If either fails, we write the
-module in Python on the same method.
+**The trial, 2026-12-31.** 45 drives in made-up homes. The core builds alone, and closes loops
+while driving. At first the depth camera got lost by metres: a wall never seen before counted as
+proof against the map. Now only a wall on floor that was seen clear does. With the 8 by 8 sensor
+it was hardly better than the wheels, so the duck keeps `mapd`.
+
+**The module, the same day,** with the wheels' and the gyro's faults of the simulated robot, three
+drives each. No drive got lost and no door was shut.
+
+| Home | Sensor | Largest error on the way | Wheels alone, at the end |
+| --- | --- | --- | --- |
+| Four rooms | Lidar | 0.04 to 0.12 m | 0.87 to 0.94 m |
+| Four rooms | Depth camera | 0.37 to 0.46 m | the same |
+| Two alike rooms | Lidar | 0.03 to 0.13 m | 0.49 to 0.50 m |
+| Two alike rooms | Depth camera | 0.22 to 0.46 m | the same |
+| Long hall | either | 0.01 to 0.26 m | 0.01 to 0.27 m: no help |
+
+The depth camera is not good enough on the way yet.
 
 | Others looked at | Licence | Why not the base |
 | --- | --- | --- |
@@ -227,40 +242,60 @@ three maps drawn in each of three homes and ten drives on each: of 90, at most 6
 on the true map, by the truth and not by the robot's belief, with no more touches. This changes
 how the robot drives, so it is compared before and after.
 
-### The comparison: several robots, one unknown home
+### Several robots, one unknown home: what limits each
 
 The operator's test of the whole, 2026-12-31. Each robot is put in the simulated apartment,
 Pollen's home of six rooms, at the same start and with no map. All get the same goal: map the
-whole place and name the things in it. Then they are compared.
+whole place and name the things in it. **It is there to learn each robot's limits. It is no
+contest:** no winner, no ranking, no score over all.
 
 | Robot | Draws the map with | Names things with |
 | --- | --- | --- |
 | Camera robot, depth only | its depth camera, `libs/slam` | its colour camera and vision model |
 | Camera robot with the lidar | the lidar, `libs/slam` | the same |
-| Duck | its 8 by 8 sensor, `mapd` | nothing, until its simulated camera is connected; its names are then left out, not counted as misses |
+| Duck | its 8 by 8 sensor, `mapd` | nothing: no picture of its camera is drawn today |
+| Duck with vision (an idea, not approved) | the same | a picture as the real duck's camera gives it, and a vision model |
 
-**Two simulator programs, one physics.** The duck walks only in Pollen's simulator and the wheeled
-robots only in ours. Both are MuJoCo and both load this home from the same scene file. A page that
-compares them says so. The LEGO robots with one distance sensor cannot map and do not take part.
+**In front, for each robot: what stopped it.** Places it did not see, and why: too narrow, no room
+to turn, blind near, out of view. Things it could not see or name. Where it lost its place. How it
+ended. Each limit is sorted, since that says what to do about it:
 
-| Compared | How |
+| The limit is | Then |
 | --- | --- |
-| The map | share of the true walls there, how far walls are off, doors shut or walls opened by mistake |
-| The rooms | how many of those it can reach were seen |
-| The things | found, named right, named wrong, and how far from their true place |
-| The drive | time, metres, touches, largest error of its own place, times lost, ended by itself |
-| The cost | what the vision model cost |
+| the sensor's or the body's | other hardware |
+| the software's | our work |
+| the simulator's | say it, and do not blame the robot |
 
-Three drives for each robot; one drive says too little. The things are the same for all, stand on
-the floor where every robot can see them, and are listed before the first drive. **First** the
-wheeled robot follows one given route with both sensors, which tests the maps alone (step 2).
-**Then** each robot finds its own way (step 4). The Observatory shows the drives beside each
-other, with the true home under each map.
+**Beneath, as evidence:** the share of true walls there, how far walls are off, doors shut and
+walls opened by mistake; rooms seen; things found, named right and wrong, and how far from their
+place; time, metres, touches, largest error of its own place; what the vision model cost.
 
-**Who:** the computer vision session builds steps 0 to 3 and 5. The robotics lab builds step 4,
-after its training goal; its last part is built together. Step 6 is the operator's. Steps 0 to 3
-move no robot, except the simulated one for the recordings. The truth is read by the tests and
-never by the module.
+**Three drives for each robot.** A robot that gets stuck is a result and is kept with its reason.
+Only a drive that the simulator spoiled is repeated. The start, the time limit and the list of
+things are fixed before the first drive. **First** the wheeled robot follows one given route with
+both sensors, which tests the maps alone (step 2). **Then** each robot finds its own way (step 4).
+
+**What to say beside the numbers:**
+
+- Two simulator programs, one physics. The duck walks only in Pollen's and the wheeled robots only
+  in ours. Both are MuJoCo and load this home from the same scene file.
+- The duck knows its place too well: its simulated odometry is almost the truth, the camera
+  robot's is not. A real duck would not have that advantage.
+- The duck's exploring has ended early before: of five runs in this home on 2026-11-19, one saw
+  five of six rooms and four ended trapped.
+- The duck's simulated camera answers from the truth. It is off for these runs.
+- The LEGO robots with one distance sensor cannot map and do not take part.
+
+**The duck with vision,** if the operator wants it: the plain duck drives first, so that the
+difference is what vision brings. Then two things apart: vision only names what it sees; and the
+AI also chooses where to look next. The AI proposes a place, and the navigator drives there or
+refuses. It never steers and never overrules a stop.
+
+**Who:** the computer vision session builds steps 0 to 3 and 5. The robotics lab builds step 4
+except the choice of where to go next, which the computer vision session writes as a function of
+its own, after its training goal; its last part is built together. Step 6 is the operator's. Steps
+0 to 3 move no robot, except the simulated one for the recordings. The truth is read by the tests
+and never by the module.
 
 ## 8. What could go wrong
 
