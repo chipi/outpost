@@ -1,0 +1,14 @@
+# The mapper behind the line (RFC-0069): a program that reads movement and views on its input and writes places and maps on its
+# output. The core, from Pollen's microduck maploc at 094d4bb4 (Apache-2.0), changed by us: no robot's types, any sensor's views.
+[package]
+name = "maploc"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "Apache-2.0"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[workspace]
