@@ -35,6 +35,8 @@ class HomeExplorer(Explorer):
             if ended is not None:
                 self.note(event="lost_place", why=ended["why"])
                 break
+            if self.nav.abort:
+                continue        # stopped while it stood or waited for a first place: told above
             if own.field is None:
                 self.note(event="lost_place", why="its sensor's views do not say how wide and how far they see: no stand can be chosen")
                 break
@@ -59,6 +61,9 @@ class HomeExplorer(Explorer):
             pose = self.nav.loc.pose() or pose
             self.note(event="leg", n=legs, target=[round(v, 2) for v in at], status=out["status"], why=out.get("why"))
             self.watch_burst(out, pose, legs)
+            if own.gave_up is not None:     # it has looked round already, and the stand is not to blame
+                self.note(event="lost_place", why=own.gave_up)
+                break
             if out["status"] == "reached":
                 refusals, self.attempts = 0, 0
                 self.turn(wrap(yaw - pose[2]))

@@ -1764,8 +1764,11 @@ class Navigator:
                 self.record(event=end, why=self.abort, decision=decision(end, self.abort))
                 return {"status": end, "why": self.abort}
             self._put_right()
-            if self._own is not None and (ended := self._own.mind()) is not None:
-                return ended
+            if self._own is not None:
+                minded_at = time.monotonic()
+                if (ended := self._own.mind()) is not None:
+                    return ended
+                progress.pause(time.monotonic() - minded_at)      # a stand or a look round is not time without progress; it does count against `timeout_s`, the limit the goal was given
             if len(self._moves) > moves_seen:
                 # the memory moved with the belief's frame: the goal, a place in the world, and the path to it move too
                 for d in self._moves[moves_seen:]:

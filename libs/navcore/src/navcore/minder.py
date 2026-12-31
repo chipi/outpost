@@ -31,6 +31,7 @@ class Minder:
         self._lock = threading.Lock()
         self._stood: float | None = None
         self._busy = False
+        self.gave_up: str | None = None     # why the last `mind` ended the goal
 
     # ---- the camera's view -----------------------------------------------------------------------------------------
     def sight(self, got: dict) -> None:
@@ -64,7 +65,7 @@ class Minder:
     def mind(self) -> dict | None:
         if self._busy:
             return None
-        self._busy = True
+        self._busy, self.gave_up = True, None
         try:
             self._stand_if_due()
             return self._no_place() or self._find_again()
@@ -111,9 +112,10 @@ class Minder:
         return self._end(f"{why}, and a look all round did not help")
 
     def _end(self, why: str) -> dict:
+        self.gave_up = f"it does not know where it is: {why}"
         self.nav.move(Twist())
         self.nav.record(event="lost_place", why=why, decision=decision("lost_place", f"it does not know where it is and does not drive on: {why}", why=why))
-        return {"status": "failed", "why": f"it does not know where it is: {why}"}
+        return {"status": "failed", "why": self.gave_up}
 
     # ---- standing and turning --------------------------------------------------------------------------------------
     def _hold(self, for_s: float) -> None:

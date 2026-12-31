@@ -192,6 +192,27 @@ ex = HomeExplorer(nav, Path(tempfile.mkdtemp(prefix="minder-")))
 nav.loc.lost, nav.loc.lost_why = True, "nothing fits"
 ex._run(20.0)
 check("a tour that is lost ends as that, not as one that saw everything", {e["event"] for e in ex.events} == {"lost_place"} and "nothing fits" in ex.events[0]["why"], ex.events)
+nav = Nav()
+ex = HomeExplorer(nav, Path(tempfile.mkdtemp(prefix="minder-")))
+drive = nav.go_to
+
+
+def loses(at, timeout_s):
+    nav.loc.lost, nav.loc.lost_why = True, "nothing fits"
+    return drive(at, timeout_s)
+
+
+nav.go_to, nav.sent = loses, []
+ex._run(20.0)
+check("lost on the way to a stand: one look round, the tour ends, and the stand is not blamed", math.tau * 0.9 < sum(abs(v[2]) * 0.1 for v in nav.sent) < math.tau * 1.4 and sum(e["event"] == "lost_place" for e in ex.events) == 1
+      and ex.struck == [], (sum(abs(v[2]) * 0.1 for v in nav.sent), ex.struck))
+nav = Nav()
+nav.loc.at, nav.abort, nav.stop_end = None, None, "cancelled"
+nav.move = lambda tw: None
+nav._put_right = lambda: setattr(nav, "abort", "stopped by a person")
+ex = HomeExplorer(nav, Path(tempfile.mkdtemp(prefix="minder-")))
+ex._run(20.0)
+check("stopped before it had a first place, the tour ends as stopped", [e["event"] for e in ex.events] == ["cancelled"], ex.events)
 ex.views, ex.struck = [(1.0, 0.0, 0.0)], [(2.0, 0.0, "x")]
 ex.move_frame((0.5, 0.0, 0.1))
 check("where it looked and what failed move with the map", ex.views[0][:2] == tuple(move_xy((0.5, 0.0, 0.1), (1.0, 0.0))[:2]) and abs(ex.views[0][2] - 0.1) < 1e-9 and ex.struck[0][2] == "x", (ex.views, ex.struck))
