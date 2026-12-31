@@ -35,6 +35,25 @@ TOUCH_PATCH = ROOT / "robots" / "duck" / "sim" / "patches" / "body-server-touche
 TOUCH_MARK = re.compile(r"robotics-lab's patch, the touches op, (v\d+)")
 
 
+ODOMETRY_PATCH = ROOT / "robots" / "duck" / "sim" / "patches" / "robotd-odometry-scale.patch"
+ODOMETRY_MARK = re.compile(r"robotics-lab's patch \(its RFC-0035, v\d+\)")
+
+
+def odometry_patch(microduck: Path) -> tuple:
+    """(PASS or FAIL, name, what to do): robotd's odometry carries this repository's version of our patch. An older one starts, and drops the whole [odometry] table it does not
+    know in full, so the duck's own distance reads 10 % long and nothing says so but its log (svc-1, 2026-12-26 to 31)."""
+    want = ODOMETRY_MARK.search(ODOMETRY_PATCH.read_text())
+    if not want:
+        raise SystemExit(f"{ODOMETRY_PATCH} names no version of the odometry patch")
+    lib = microduck / "odometry" / "src" / "lib.rs"
+    text = lib.read_text() if lib.exists() else ""
+    name = "robotd's odometry has our scale by speed, in this version (RFC-0035)"
+    if want.group(0) in text:
+        return "PASS", name, ""
+    older = "robotics-lab's patch (its RFC-0035" in text
+    return "FAIL", name, ("an older version, which ignores the settings we write" if older else f"{lib} is not patched") + ": outpost-host setup applies it"
+
+
 def touches_version() -> str:
     """The version of the touches patch this repository carries, read from the patch itself (the one outpost-host setup applies), so the check
     cannot ask for a version the setup does not apply."""
@@ -164,6 +183,7 @@ def main(argv=None) -> int:
             line("PASS", "duck-sim is patched (no sudo on down)")
         except (RuntimeError, OSError) as e:
             line("FAIL", "duck-sim is patched (no sudo on down)", str(e))
+        line(*odometry_patch(host.microduck))
         server = host.microduck_rl / "src" / "mjlab_microduck" / "sim" / "body_server.py"
         text = server.read_text() if server.exists() else ""
         version = touches_version()
