@@ -91,6 +91,8 @@ while True:
 STANDIN.chmod(STANDIN.stat().st_mode | stat.S_IXUSR)
 FAKE_MAPPER = tmp / "standin-maploc"
 FAKE_MAPPER.write_bytes(b"a mapper")
+check("the mapping program and the mapper are looked for in the checkout's own apps/mapping and libs/slam (the first drive in the simulator was refused: they were looked for inside this package)",
+      mapperproc.PROGRAM == REPO / "apps" / "mapping" / ".venv" / "bin" / "outpost-mapping" and mapperproc.MAPPER == REPO / "libs" / "slam" / "maploc" / "target" / "release" / "maploc", (mapperproc.PROGRAM, mapperproc.MAPPER))
 mapperproc.PROGRAM, mapperproc.MAPPER, mapperproc.READY_S = STANDIN, FAKE_MAPPER, 15.0
 
 order = []

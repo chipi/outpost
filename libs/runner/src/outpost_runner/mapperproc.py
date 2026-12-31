@@ -17,9 +17,9 @@ import subprocess
 import time
 from pathlib import Path
 
-from outpost_runner.remote import REPO
 from outpost_runner.rpc import Rpc
 
+REPO = Path(__file__).resolve().parents[4]
 PROGRAM = REPO / "apps" / "mapping" / ".venv" / "bin" / "outpost-mapping"
 MAPPER = REPO / "libs" / "slam" / "maploc" / "target" / "release" / "maploc"
 READY_S = 60.0          # chosen: the program waits up to 30 s for the first view when the profile cannot stand in for one, and the simulator's view socket binds after the host service started the robot
