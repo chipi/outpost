@@ -83,9 +83,6 @@ Milestone B is the step under way.
 - The heading is not corrected during a look round: in one drive it was 7 degrees off at the fifth
   stop, and a yellow box 4 m away was then kept as a second one. To do: correct the position at each
   stop, before the picture is placed.
-- A decision with no drop remembered says `nearest_drop_m` infinity, which is not JSON a browser
-  can read. Mission Control sends null instead (branch `thing-notes`); the navigator should say
-  None.
 
 **The duck's position (step 2 of the navigation plan, dropped 2026-12-31: it has no error to put
 right):** in ch26-s3 on 2026-12-30 its map

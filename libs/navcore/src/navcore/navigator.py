@@ -148,6 +148,11 @@ NO_MAP = "none: the robot's localisation names no map service"      # what a res
 
 
 
+def finite(x: float) -> float | None:
+    """A distance for a record, None when there is none: infinity is not JSON a page can read."""
+    return round(x, 3) if math.isfinite(x) else None
+
+
 def streams(sockets: dict) -> tuple:
     """The streams the watchdog beats for: the robot's state always, and depth when it is given a depth socket (nothing in the profile
     or the registration declares a robot's streams; its sockets are the navigator's own record of them)."""
@@ -604,7 +609,7 @@ class Navigator:
                      values={"room_m": round(room, 3), "bearing_deg": round(bearing, 1), "map_m": round(v["map_m"], 3),
                              "floor_beyond_m": round(v["floor_beyond_m"], 3),
                              "obstacle_m": None if v["obstacle_m"] is None else round(v["obstacle_m"], 3), "returns": v["returns"],
-                             "nearest_drop_m": round(nearest_drop, 3), "margin_unit": "m"})
+                             "nearest_drop_m": finite(nearest_drop), "margin_unit": "m"})
 
     def _check_unexplained(self, grid: CostGrid, pose: tuple, goal: tuple, why: str, start_cost: float, goal_cost: float) -> None:
         """refused_unexplained: the planner found no way, the start is not boxed in, the goal is not lethal, and nothing the robot's
@@ -1893,6 +1898,7 @@ class Navigator:
                     continue
             near = costs.inside(*costs.cell(*pose[:2])) and costs.at(*costs.cell(*pose[:2])) > FREE_COST    # in a margin ring, unknown or shadow
             nearest_drop = min((math.dist(pose[:2], d) for d in self.drops + self.edges), default=math.inf)
+            drop_m = finite(nearest_drop)
             room = clearance(costs, pose[:2], max(self.pivot_obstacle_m, self.loco.slow_clearance_m))
             pivot_ok = self.locomotion.can_pivot(room, pose[:2], self.drops, self.edges)
             st.avoid_bearing = None
@@ -1962,17 +1968,17 @@ class Navigator:
                     self.record(event="tight_pivot", pose=pose, room_m=round(room, 3), nearest_mm=self.range.nearest_mm(),
                                 decision=decision("tight_pivot", "no clear floor for an arc; pivoting while the room lasts",
                                                   room_m=round(room, 3), min_room_m=self.tight_pivot_m,
-                                                  nearest_drop_m=round(nearest_drop, 3), drop_clear_m=self.pivot_drop_m, edge_clear_m=self.pivot_edge_m,
+                                                  nearest_drop_m=drop_m, drop_clear_m=self.pivot_drop_m, edge_clear_m=self.pivot_edge_m,
                                                   nearest_mm=self.range.nearest_mm(), arc_clear_mm=self.arc_clear_mm))
             if st.turning and tw.vx > 0 and not self._arc_clear(costs, pose, tw.vyaw, room):
                 self.move(Twist())
                 self.record(event="refused", why="no room to turn", pose=pose, room_m=round(room, 3),
-                            nearest_drop_m=round(nearest_drop, 3), nearest_mm=self.range.nearest_mm(),
+                            nearest_drop_m=drop_m, nearest_mm=self.range.nearest_mm(),
                             blocked=[[round(v, 2) for v in b] for b in self.blocked if math.dist(b, pose[:2]) < 0.5],
                             drops=[[round(v, 2) for v in d] for d in self.drops],
                             path=[[round(v, 2) for v in q] for q in (path or [])[:8]],
                             decision=decision("refused", "no room to turn", room_m=round(room, 3), min_room_m=self.tight_pivot_m,
-                                              nearest_drop_m=round(nearest_drop, 3), drop_clear_m=self.pivot_drop_m, edge_clear_m=self.pivot_edge_m,
+                                              nearest_drop_m=drop_m, drop_clear_m=self.pivot_drop_m, edge_clear_m=self.pivot_edge_m,
                                               nearest_mm=self.range.nearest_mm(), arc_clear_mm=self.arc_clear_mm,
                                               time_s=round(now - start, 1)))
                 self._check_room(room, nearest_drop)
