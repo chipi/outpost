@@ -5,43 +5,47 @@ once: "if I send my robot over my home, I want it to detect all kind of objects 
 they are, so that I can give specific commands. I want everything to work from day one." And: "I
 don't want to maintain any file. If computer vision is turned on, I want this just to work
 automatically, the best that the computer vision model can provide."
+**Reviewed 2026-12-31** by the robotics lab and an advisor; this text has their findings in it.
 **Follows:** [RFC-0065](RFC-0065-a-memory-of-things.md) (where a thing was seen) and
 [RFC-0066](RFC-0066-what-things-are.md) (the note on a thing). It keeps their rules and replaces
 RFC-0066's section 2 point 3, step T3, and the parts of its section 10 named in section 11.
 
 ## 1. What works on the first day
 
-Computer vision is switched on, and the robot drives through the home once by itself (section 4).
-**Nobody fills in, names, confirms or maintains anything.** After that a person can say, in their
-own words:
+A person switches computer vision on and starts one drive (section 4). **Nobody fills in, names,
+confirms or maintains anything.** After that a person can say, in their own words:
 
-| Said | What it needs |
-| --- | --- |
-| "Go to the mug" | any name, not a list |
-| "Go to Ana's mug", "the white one" | this one thing, among several of its kind |
-| "Go to the chair by the window" | where things stand to each other |
-| "Find me something to sit on" | what a thing is good for |
-| "Where are my keys?" | an answer from memory, with a picture and how old it is |
-| "What is in the kitchen?", "how many chairs are there?" | the whole home listed, each thing once |
-| "What changed since yesterday?" | what was there before |
+| Said | What it needs | With today's camera height |
+| --- | --- | --- |
+| "Go to the ball" | any name, not a list | what stands on the floor, or tall things on a table seen from afar |
+| "Go to the red ball", "to Ana's bag" | one thing among several of its kind | the same |
+| "Go to the chair by the window" | where things stand to each other | yes |
+| "Find me something to sit on" | the planner's own knowledge, and what is in the home | yes |
+| "What is in the kitchen?", "how many chairs?" | each thing once, by room | without what lies on tables and shelves, which it says |
+| "What changed since yesterday?" | where things were before | the same |
+| "Where are my keys?", "go to the mug" | seeing the top of a table | **no**, when they lie on a table (section 4) |
 
 When two things fit, the system asks which, with their pictures. When none does, it says so and
 offers to search. Fetching is not in this plan: no robot here has an arm.
 
-## 2. What is wrong today
+## 2. What is missing today
 
-- 33 kinds in a file (`kinds.json`) and four coloured cubes in the camera robot's profile. The file
-  does not grow, and the mug and the ball are not in it.
-- A thing enters the memory only when a goal searched for it or a person clicked it.
-- Two sightings are one thing when the name is the same and they are within 0.15 m. A mug that was
-  moved, or called a bowl once, is a second thing.
-- One picture for each thing, for people to look at. Nothing compares it.
-- Nothing knows what a thing stands on or beside.
+- **The list.** 33 kinds in a file (`kinds.json`) and four coloured cubes in the camera robot's
+  profile. Neither grows, and the mug and the ball are in neither.
+- **The memory.** A thing enters it when a goal looked for it, was seen beside what a goal looked
+  for, or was clicked by a person. Two sightings are one thing when the name is the same and they
+  are within 0.15 m, which is too tight for a view from afar: a first sighting from 3 m can be
+  0.26 m off. One picture is kept, of at most 96 pixels a side.
+- **The map.** The camera robot draws none (`live_map` is False) and refuses to start without one. In
+  the simulator it is given the scene's walls. **In a new home the tour cannot start.**
+- **The rooms.** They come from a made world or from a person. Nothing finds them in a map.
+- **Real pictures.** `ask.py` and `look.py` refuse every picture that is not the simulator's
+  (ADR-0028: a remote model is the simulator's). **In a real home no remote model is asked at all.**
 
 ## 3. What others have shown
 
-Read on 2026-12-31, the long papers partly through summaries. The numbers are from other robots
-and tests, and do not predict ours.
+Read on 2026-12-31, the long papers partly through summaries; the numbers were not checked against
+the papers' tables. They are from other robots and tests, and do not predict ours.
 
 | Taken over | From | Measured there |
 | --- | --- | --- |
@@ -61,155 +65,167 @@ person's correction back into its memory. This one does.
 A person switches **vision on** and starts the tour, as any drive is started: a switch never sets a
 robot in motion. That is all a person does. Then, by itself:
 
-1. The robot drives every room it can reach and looks from several places.
-2. Everything it sees becomes a thing, with a name, a place and what it is like.
-3. Rooms get their names from what is in them (a bed: a bedroom).
-4. What it is not sure of it goes to see again, from another side. It does not ask a person
-   to do it.
-5. From then on every drive, whatever its goal, keeps the memory up to date.
+1. The robot draws the map of the home while it drives, and finds the rooms in it.
+2. It drives every room it can reach and looks from several places, until the floor has been seen.
+3. Everything it sees becomes a thing, with a name, a place and what it is like.
+4. Rooms get their names from what is in them (a bed: a bedroom).
+5. What it is not sure of it goes to see again, from another side. It asks nobody to do it.
+6. From then on every drive, whatever its goal, keeps the memory up to date.
 
 What stays unsure is shown as unsure and can still be asked for. A person may rename or correct a
-thing at any time, and that then wins, but nothing waits for it and no page asks for it.
+thing at any time, and that then wins, but nothing waits for it. A tour that is broken off goes on
+from where it was. The page lists the places the robot could not get to or could not look at, so
+that "not found" is not read as "not there".
 
-**What the camera robot cannot see.** Its lens is 0.146 m above the floor and looks down 13.8
-degrees, so the top of its picture is 13.5 degrees above level. The edge of a 0.75 m table comes
-into view only from 2.5 m away, and the top of the table never does. Tall things that stand near a
-table's edge are seen from afar; keys lying on it are not. No model repairs that. What does:
+**The camera's height.** The lens is 0.146 m above the floor and looks down 13.8 degrees. Reckoned for
+a table of 0.75 m, not measured:
 
-- a camera mounted higher or tilted up on the robot (the operator's hardware), or
-- any other camera of the home that the system knows, if a person wants it: a walk with the iPhone
-  or the OAK in the hand writes into the same memory. It is an extra and is never needed.
+| Camera | What stands on the table | What lies flat on it |
+| --- | --- | --- |
+| As today | from 2.5 m and further, near the edge | never |
+| Level, same height | from about 1.2 m | never |
+| 10 degrees up, same height | from about 0.8 m | never |
+| About 1 m high | yes | yes |
 
-The page says which places the robot could not look at, so that "not found" is not read as "not
-there".
+No model repairs that. A level camera looks harmless for driving by the robotics lab's sums; it is a
+profile value, so it needs the operator's yes and a comparison of driving and position first. A lens
+above the table is the operator's hardware.
 
 ## 5. How one picture becomes knowledge
 
 | Step | Who does it | What comes out |
 | --- | --- | --- |
-| 1. What is there? | A model that names everything it sees with boxes, plus the depth picture for what stands there and got no name | boxes, some with a name |
-| 2. Where, how big? | The depth picture and the pose. Never a model | a place and a size in the home |
-| 3. Which thing is it? | The place, then the look (its fingerprint) against the things known there and those missing from their place | an old thing, or a new guess |
-| 4. Is the name true? | Another view, and for a thing in doubt a second model that is asked "is this a mug?" and may say no | more or less sure |
-| 5. What is it like? | One question on the best picture: colour, material, text on it, what it is for | words, each with who said them |
-| 6. What is it on, in, beside? | Measured boxes: what is under it, what is around it. A model only for "in" | links between things |
-
-**The fingerprint** is a list of numbers a small vision model makes from the cut-out picture. Two
-pictures of one thing give near numbers. Two kinds are needed: one that compares picture with
-picture (DINOv2 small, 22 million numbers, Apache 2.0), and one that compares picture with words
-(SigLIP 2, Apache 2.0). Both can run without a paid service.
+| 1. What is there? | The vision model names everything it sees, with boxes. The depth picture adds what stands on the floor and got no name | boxes, some with a name |
+| 2. Where, how big? | The depth picture and the pose. Never a model | a place and a size, and how sure: less from afar |
+| 3. Which thing is it? | The place first, with a distance that grows with range. The look decides between neighbours, and when one thing is missing and a like one appeared: the vision model gets both pictures and is asked "is this the same one?" | an old thing, or a new guess |
+| 4. Is the name true? | Another view, from another side. In doubt the model is asked about the cut-out alone, "is this a mug?", and may say no. If the two answers differ it stays a guess | more or less sure |
+| 5. What is it like? | The same question as 4: colour, and words written on it | words |
+| 6. What is it on or beside? | Measured boxes | links between things |
 
 **A step that fails leaves a true record.** A thing with no name stays "something, 12 cm high, by
 the sofa" with its picture. It is never dropped and never given a made-up name.
 
+**No second kind of model yet.** Others compare looks by a "fingerprint", numbers a small model makes
+from a picture (DINOv2 small, SigLIP 2; both Apache 2.0). It is cheaper for each comparison, and is
+new software. It comes in if test B fails without it, or if asking the vision model costs too much.
+
 ## 6. What is kept
 
-**A thing** (one record in Mission Control's site, as today, with more in it):
+Mission Control's site keeps everything, under one id for each thing. The navigator gets the small
+part it has today: id, place, size, sure or not. So no picture and no word reaches it.
 
 | Kept | Read by |
 | --- | --- |
-| Up to eight pictures from different sides, each with its fingerprints, the pose and the time | "is it the same thing?", search by words, the card |
-| Names with how sure each is and who said it. A person's word wins | the request, the card |
-| Place, size, room, and how sure the place is | the search, the map |
-| What it is on, in or beside | "the chair by the window", "on the table" |
-| Colour, material, text, use | "the white one", "something to sit on" |
-| How sure it is that it is there, with each view for and against | sure, guess, not there |
-| Where it was before | "what changed?", where to look when it is gone |
+| Pictures from several sides, with the pose and the time. How many and how large are settings | steps 3 and 4, the card, a better model later |
+| Names, how sure each is, who said it. A person's word wins | the request, the card |
+| Place, room and how sure the place is; the measured size | step 3, the search, the map, "something, 12 cm high" |
+| What it is on or beside | "the chair by the window" |
+| Colour, words on it | "the red ball" |
+| Each view for and against it being there | sure, guess, not there |
+| Where it was before | "what changed?" |
 
-**A kind** is what the home has taught about a word: the words used for it, the things that carry
-it, and any corrections ("this is not a bowl"). It fills itself and is no file. It is made from
-the things' own records and has no second copy. A correction works at once in two ways: the thing
-is renamed, and its pictures become examples for and against the word, which step 3 and step 4
-compare the next thing with.
-
-**General knowledge** (a mug is for drinking, is usually in a kitchen, is also called a cup) is not
-stored. The planner's language model is asked with the request and the list of things of this home.
-
-**The file `kinds.json`** keeps the kinds that driving is tuned to, and is read for nothing else.
+That needs two new tables, the pictures and the history of places: version 17 of the store.
 
 **Nothing here is a list somebody keeps.** New words come from the model and from what people say.
+A correction works twice: the thing is renamed, and its picture goes along as an example the next
+time step 4 asks about that word. General knowledge (a mug is for drinking, is usually in a kitchen)
+is not stored: the planner's language model has it. `kinds.json` stays for the few kinds that driving
+is tuned to, and is read for nothing else.
 
 ## 7. From the words to a thing
 
-1. The planner gets the request and a short list of the home's things: name, words, room, links, how
-   sure, how old. It answers with the things that fit and why, or with none.
-2. One fits: the robot goes and looks. Several fit: the person is asked which,
-   with pictures. Unless the
-   request takes any ("something to sit on"): then the nearest sure one.
-3. None fits by name: the words are compared with the fingerprints of all pictures. A hit is
-   offered as a question, never taken as the answer.
-4. Still none: the robot searches, the likely rooms first (RFC-0066 section 3).
-5. **"Found" needs a picture of this run,** and now also that it is *this* thing: for "Ana's mug"
-   the fingerprint must fit, not only the word. When it cannot tell two alike apart, it says so.
+1. The request is first matched to the home's things without a model, as today. What is left goes to
+   the planner with a short list: the things whose words or room could fit, how sure, how old.
+2. One fits: the robot goes and looks. Several fit: the person is asked which, with pictures, unless
+   the request takes any ("something to sit on"): then the sure one nearest to the robot that goes.
+3. None fits: the robot searches, the likely rooms first (RFC-0066 section 3).
+4. **"Found" needs a picture of this run.** For one thing among several it must also be that one. When
+   two alike cannot be told apart, it says so.
 
-## 8. What stays as it was
+## 8. What may block the way
 
-- A remembered thing is a place to look. It is no obstacle and corrects no position.
-- Distances, clearances and stops are measured. No meaning changes them.
-- No simulator truth and no scene file reaches the memory (ADR-0022).
-- Things are lost only by being looked for in clear view, from two places, and not seen.
+Today everything the camera names is an obstacle from the first sighting (`sighted_costs`). With four
+cubes that is right. With everything in a home, one invented box can shut a doorway. So:
 
-## 9. Which models, and the pictures of a home
+- Only a thing whose place the depth picture measured, that stands on the floor and in the robot's
+  height, may block. A guess, a name alone or a thing on a table never does.
+- What the sensors measure blocks as today, named or not.
 
-The models are chosen by one test, not by name (section 10, test A). The candidates for "what is
-there": the paid `robot-er2` we use now, the free local Gemma 12B, SAM 3 (own licence of Meta, about
-850 million numbers), and OWLv2 or Grounding DINO fed with a list of thousands of everyday words.
-Each is a service the installation names. No machine is part of the design.
+This changes how the robot drives, so the robotics lab compares before and after. As it was: a
+remembered thing corrects no position, no meaning changes a distance or a stop, and no simulator
+truth reaches the memory (ADR-0022). A thing is `not there` only when its place was in clear view
+from two places without it (RFC-0065 section 4, step M2: decided, not in the main version yet; today
+one look can drop an unsure thing).
 
-**The best model that is switched on is the one that is used,** without a choice in each step. The
-cheap and local ones do what they are measured to do as well (fingerprints, boxes from depth), the
-best one names and checks. A better model later is a changed setting: the kept pictures are looked
-at again by it, and the home gets better names without a new drive.
+## 9. The model, the money, and the pictures of a home
 
-**Pictures of a real home are private.** A paid model gets them over the internet. The switch says
-so in one line beside the model's name, and an installation can be set to its own machines only.
+**The best model that is switched on does steps 1, 3, 4 and 5.** There is one choice, and one page to
+make it. A better model later looks at the kept pictures again: better names without a new drive.
 
-**Cost of the first day** with the paid model at its measured $0.0024 a picture: 300 pictures are
-$0.72. The limit is a setting, shown before the start.
+**ADR-0028 must change first.** It keeps remote models to the simulator. The operator decides, for
+pictures only: a remote model may name what a real camera sees. It never drives, and a goal's safety
+never rests on it. Two ways:
+
+- **Remote allowed, never with people in the picture.** A detector on the robot or the camera looks
+  first, and a picture with a person is not sent. The OAK's own detector knows people; it has not
+  been run on a camera here.
+- **Only the home's own machines.** Then the local model's result in test A is what the home gets.
+
+**Money and time, reckoned.** The paid model we use was measured at $0.0024 a picture.
+
+| | How many | Money | Time |
+| --- | --- | --- | --- |
+| Pictures of the tour | 300 | $0.72 | 15 to 45 minutes at today's pace of asking, beside the driving |
+| Doubtful things asked again, and what they are like | about 150 | $0.36 | |
+| "The same one?" | about 40 | $0.10 | |
+
+The counts are guesses until the first tour. The spending limit is a setting, shown before the start.
+Asking only for a view that changed, as the live picture does, comes first.
 
 ## 10. How we know that it works
 
-It is built as one system and switched on when all of this passes. The numbers are fixed before the
-first run.
+The person sees one thing that works, or nothing. Inside, each part has its own pass, in this order,
+so that a failure says where it is. All numbers, the rule for "nearly right" and the least share of
+things that must get a sure name are fixed before the first run.
 
 | Test | What | Passes when |
 | --- | --- | --- |
-| **A. Real pictures** | 300 pictures of real homes, taken low and at hand height, with all things in them listed by a person. No picture from the simulator | 80 % of the things larger than 5 cm and nearer than 3 m are named right or nearly right; under 5 % of the sure names are wrong |
-| **B. Same thing again** | 60 things, each from 4 sides and in 2 places, with 20 pairs that look alike | 90 % joined rightly; under 2 % of different things made one |
-| **C. The first day** | three simulated homes with 40 things or more, vision switched on and nothing else done by a person | 85 % of the things there once, in the right room; under 5 % twice or invented |
-| **D. What you can say** | 100 requests of the kinds in section 1, 20 of them for things that are not there | 85 right; no false "found"; "not there" said for at least 18 of the 20 |
-| **E. Things move** | 10 things moved, 5 taken away, 5 brought in, then the robot drives again | 16 of 20 changes said rightly; nothing called gone that was only hidden |
-| **F. The operator's home** | vision switched on, the robot's tour, 30 requests of the operator's own | the operator says whether it works |
+| **A. Real pictures** | 300 pictures of real homes from a public set with labels and depth, its licence checked first; those taken low counted apart. Every candidate model, local and paid | of the things over 5 cm and nearer than 3 m, 80 % named right or nearly right; at least 70 % get a sure name, and at most 5 % of the sure names are wrong |
+| **B. The same one?** | 60 things, each seen from other sides or in another place, and 20 pairs that look alike; real pictures | at least 54 of 60 joined; at most 1 of 20 pairs taken for one |
+| **Map** | three simulated homes, no map given | every room found; the robotics lab writes the bar for the walls and the position |
+| **Tour** | the same homes | ends by itself within the time fixed beforehand; every reachable room seen; the rest listed |
+| **C. The first day** | the same homes, 40 things or more in each | 85 % of the things that can be seen from where the robot can stand are there once, in the right room; the bar for doubles and inventions after a trial. Things on tables are reported apart |
+| **D. What you can say** | 100 requests from patterns, judged by the simulator's truth, 20 of them for things that are not there | 85 right; no false "found"; "not there" for at least 18 of the 20 |
+| **E. Things move** | the three homes, 50 changes | 40 said rightly; nothing called gone that was only hidden |
+| **F. The operator's home** | 30 requests of the operator's own | a number the operator names before the start |
 
-A comes first, since everything else rests on it, and it needs no robot. If no model passes A, the
-result is said and the plan is changed, not the bar.
+The simulator's things are simple shapes. A and B are therefore on real pictures, and C asks first
+whether the model can name the simulator's things at all. If no model passes A, that is said and the
+plan is changed, not the bar.
 
 ## 11. The parts
 
-They are built side by side against the record of section 6, which is fixed first.
-
-| Part | Where | Shared with |
+| Part | Where | Who |
 | --- | --- | --- |
-| The record, its states, joining and parting things | `apps/mission-control`, `libs/worldmodel` | the robotics lab |
-| Naming everything, checking, describing, fingerprints | `apps/perception`, `libs/modelgate` | |
-| The robot's tour, and a second look by itself | the runner's explore, `libs/navcore` | the robotics lab |
-| Words to a thing, and asking back | `libs/missions` | |
-| The pages: the first day, my home, one thing, what changed | Mission Control; the Observatory says what it knew | |
-
-From RFC-0066's "not covered" this plan takes up: things on or in other things, and asking the
-camera's model openly what it sees. Whom a thing belongs to is covered only as a person's own name
-for it.
+| **The map of a new home**, with the position while it is drawn. The largest part | `libs/navcore` | the robotics lab |
+| Rooms from the map | `libs/worldmodel` | to be agreed |
+| The tour, on the search that is there (`viewpoints.py`, `seen.py`), with an end, two sides, a list to see again, and going on after a stop | `libs/navcore` | the robotics lab |
+| What may block | `libs/navcore` | the robotics lab |
+| Name everything, ask about a cut-out, compare two: new questions of the gateway, each a frozen format | `libs/modelgate`, `apps/perception` | this session |
+| The record, joining and parting, its tables | `apps/mission-control` | this session |
+| Free words in a goal: a new version of the navigator's contract | `libs/runner`, `libs/missions` | both |
+| The pages: the tour, my home, one thing, what changed; the Observatory says what it knew | Mission Control, Observatory | this session |
 
 ## 12. Not covered
 
-People and pets: they are not things, and are not kept. Whether a thing is dangerous or dear.
-Reading the inside of closed cupboards. Outdoors. Two homes sharing what they learned. Taking
-things in the hand.
+People and pets: they are not things and are not kept. Several robots filling one memory. A walk with
+a phone in the hand, which would show table tops without new hardware but needs its place on the map.
+Whether a thing is dangerous or dear. Inside closed cupboards. Outdoors. Taking things in the hand.
 
 ## 13. Open questions
 
-1. Can the fingerprints tell the simulator's simple objects apart? If not, test C and E need better
-   drawn things, or are judged on real pictures.
-2. How high must the robot's camera be to see what lies on a table, and can this robot carry it?
-3. How much of the home can the planner be told at once, before the list is too long for it?
-4. Which new software the models need. Each is asked for before it is installed.
+1. How far off is the place of a thing after a whole home of 40? Nobody has driven one. In the
+   simulator the pose was 0.026 m off at the end of a drive and 0.11 m at worst on the way.
+2. Can the model name the simulator's simple objects well enough for C, D and E?
+3. How many things can the planner be told at once?
+4. Which public set of pictures fits A: real homes, seen low, with a licence that allows it?
