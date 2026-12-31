@@ -1,15 +1,15 @@
 # RFC-0069: Our own map and place: SLAM from a depth camera, a small depth sensor or a lidar
 
-**Status:** Proposed, 2026-12-31, third version: the whole design and its plan, for the operator's
-review. The operator asked for a module of our own, on settled principles, that works without a
-lidar, runs in the simulator without knowing the map, and can be watched and compared in the
-Observatory. The robotics lab (twice) and an advisor reviewed it the same day; their findings are
-in this text. Only an experiment exists (section 9).
+**Status:** Accepted by the operator, 2026-12-31, with Rust in the repository: the whole design
+and its plan. The operator asked for a module of our own, on settled principles, that works
+without a lidar, runs in the simulator without knowing the map, can be watched and compared in the
+Observatory, and whose mapper can be changed for another. The robotics lab (twice) and an advisor
+reviewed it the same day. Not built: step 0, the trial, is running.
 **Belongs to:** [RFC-0068](RFC-0068-the-robot-knows-the-home.md), whose first day needs a map.
 **Builds on:** [RFC-0040](RFC-0040-locations-and-prior-maps.md) (a site holds its maps),
 [RFC-0038](RFC-0038-navigator-for-any-robot.md) (localisation as a plugin),
 [ADR-0022](../adr/ADR-0022-the-truth-rule.md) (the robot never sees the truth).
-**Changes, if accepted:** RFC-0039's "SLAM Toolbox first" becomes "our module first".
+**Changes:** RFC-0039's "SLAM Toolbox first" becomes "our module first".
 
 ## 1. What we want to see
 
@@ -105,6 +105,17 @@ does, so that a long sum never holds up a stop.
 | Movement, with its time and how sure | corrections of the place, each with its time; how sure; `ok`, `unsure` or `lost` |
 | A view: points with their height, how far each ray was free, where the sensor stands, and when | the map: wall, free, not seen |
 | A saved home, if there is one | the saved home; "the map was put right", with what moved |
+
+**The mapper can be changed for another.** Everything outside speaks only the two tables'
+language: movement and views in, corrections and a map out. No Pollen type, name or file format
+passes that line. The navigator, Mission Control, the Observatory, the recordings and the tests
+know the line and not what is behind it. So we can change parts of `maploc`, grow past it, or put
+another mapper in its place.
+
+**One set of tests for any mapper.** The homes and bars of section 7 run through that line. A new
+mapper plays the same recorded drives, and takes over only when it is better there. A saved home
+keeps its views, so another mapper can draw it again. The run says which mapper, and which
+version, drew the map.
 
 **What happens with a view:**
 

@@ -195,6 +195,7 @@ the work was in use.
 - [RFC-0068 — The robot knows the home from the first day](RFC-0068-the-robot-knows-the-home.md)
   (proposed: one switch and one drive, then any thing in the home can be asked for)
 - [RFC-0069 — Our own map and place](RFC-0069-our-own-map-and-place.md)
-  (proposed: a SLAM module for depth cameras, a small depth sensor or a lidar)
+  (Accepted, 2026-12-31; not built: a SLAM module for depth cameras, a small depth sensor or a
+  lidar)
 
 The map of how the pieces fit, from these RFCs: [How the platform fits together](../architecture.md).
