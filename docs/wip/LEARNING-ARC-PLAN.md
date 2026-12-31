@@ -723,6 +723,29 @@ stops and new plans, more distance to things, and a worse sensor.
   never counted** (ADR-0030 decisions 4 and 6). Draft 1 had put B0 mainly there; that was wrong.
 - Not the hidden rooms (29 to 31, seeds 501 to 508): they are the navigator's (RFC-0059 section 4.1).
 
+**B0's result (2026-12-31, 208 drives, none unsound; the rule was written before any drive).** Both
+sides on one version of the code (31abec1e); the old model is M2a `model_200` with the navigator's
+own turns on the spot (`pivot` on), `lateral` and `floor` off.
+
+| Rooms | | Rules | Old model |
+| --- | --- | --- | --- |
+| The 17 that count, three times | arrived | 47 of 51 | 45 of 51 |
+| | failed by a touch or a fall | 2 | 1 |
+| | stops for an obstacle, new plans | 13, 313 | 7, 368 |
+| v1's 30, once | arrived | 30 of 30 | 28 of 30 |
+| The 23 under the floor, once (reported only) | arrived | 10 of 23 | 9 of 23 |
+
+- **"Near the rules"** by the rule (at most 3 fewer of 51).
+- **Not faster.** Where both arrived the model took 1.0 s longer (median of 43 pairs; faster in 4
+  rooms, slower in 12, p 0.077), and 2.1 s longer in v1's rooms (28 pairs, 8 faster, 20 slower,
+  p 0.036; v1's time was not a named test).
+- **Its 6 failures in the rooms that count:** four "15 s without getting closer", one "no room to
+  turn", one touch. The rules' 4: two of the first, two touches.
+- **Its 2 failures in v1's rooms (ch1-s4, ch4-s5)** are step 2d's: after a look it asked for about
+  0.1 m/s from standing, and the duck marched on the spot until the stuck rule ended the drive. Over
+  the 81 drives 10 % of its walking ticks ask for less than 0.2 m/s, the rules' none. It caused
+  2 of 8 failures: a candidate for B2, still not the plan.
+
 **B is done when** a newly trained model, on those 17 rooms, arrives at most 3 times fewer than the
 rules in 51 drives, touches or falls no more often than they do, keeps v1's rooms, is no worse than
 M2a, and it is known at what it is better than the rules, if anything. Beating the rules is C.
