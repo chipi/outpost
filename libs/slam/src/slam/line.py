@@ -24,10 +24,13 @@ class LineError(ValueError):
 
 @dataclass(frozen=True)
 class Start:
-    """How far the movement may be off, from the robot's profile; and a saved home to begin in, as the mapper gave it."""
+    """How far the movement may be off, from the robot's profile: a mapper told too little trusts the wheels and the gyro too much, and
+    bends the map. `turn_per_s` is the gyro's drift while it does not turn, 0 for a robot that holds its heading then. `home` is a saved
+    one to begin in, as the mapper gave it."""
     along_per_m: float
     turn_per_rad: float
     turn_per_m: float = 0.0
+    turn_per_s: float = 0.0
     home: dict | None = None
     version: int = VERSION
 

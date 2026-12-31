@@ -30,6 +30,7 @@ fn config() -> MapperConfig {
     c.odometry.across_per_m = 0.04;
     c.odometry.yaw_per_rad = 0.03;
     c.odometry.yaw_per_m = 0.01;
+    c.odometry.yaw_per_s = realistic_drift().yaw_bias;
     c
 }
 
@@ -188,10 +189,10 @@ fn a_low_box_is_on_the_map_and_a_table_top_is_not() {
 
 #[test]
 fn lapping_one_room_the_map_stops_growing() {
-    // Three laps of the same room: the later ones are keyframes at places the map already has twice. They must not each become
+    // Eight laps of the same room: the later ones are keyframes at places the map already has twice. They must not each become
     // a keyframe, and the robot must still know where it is.
     let mut steps = Vec::new();
-    for _ in 0..3 {
+    for _ in 0..8 {
         steps.extend(lap());
     }
     let r = run(Mapper::new(config()), start(), &steps);
