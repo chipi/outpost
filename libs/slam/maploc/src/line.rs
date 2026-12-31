@@ -23,6 +23,8 @@ struct Start {
     #[serde(default)]
     turn_per_m: f64,
     #[serde(default)]
+    turn_per_s: f64,
+    #[serde(default)]
     home: Option<Value>,
     #[serde(default = "one")]
     version: u64,
@@ -107,6 +109,7 @@ impl Line {
         cfg.odometry.across_per_m = s.along_per_m;
         cfg.odometry.yaw_per_rad = s.turn_per_rad;
         cfg.odometry.yaw_per_m = s.turn_per_m;
+        cfg.odometry.yaw_per_s = s.turn_per_s;
         self.mapper = Some(match s.home {
             None => Mapper::new(cfg),
             Some(h) => {
