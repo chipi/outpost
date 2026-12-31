@@ -781,6 +781,25 @@ twice a side.
   speeds the legs really get. Not to be expected from it: more arrivals. In the known rooms no kind
   of failure is left that is the driver's own.
 
+**The next training, prepared (2026-12-31; nothing has been trained, the operator's go is asked).**
+
+- **What:** M2h, task `Mjlab-Nav-Lift-MicroDuck` (microduck-nav, branch `lift-slow-speeds`,
+  `385149a`): M2a's task with the lift inside, one change, found by a comparison of the two whole
+  configurations (`docs/M2H.md` there). 69 of that project's tests pass; the recipe's smoke gate
+  passes on this computer's processor. Its scenes are the training's own random ones, not a pool of
+  ours, so no room of the final test can be in it.
+- **How long:** M2a's 1,500 rounds took 1 h 59 min on the DGX (2026-11-26), and its best model came
+  at round 200; its last one never moved. So 400 rounds, a model kept every 50: about 32 min by the
+  same speed. Two runs that differ only in the seed (42, 1), since one training can be lucky: about
+  65 min, and about 7 min to switch the machine over and back.
+- **How the model is picked, written before the training:** from each run the saved models at the
+  start and the end of its calmest 100 rounds (the fewest collisions in training; a tie goes to the
+  later) and its last one. Each drives the 33 practice rooms of `avoidance_val` once with `floor` on.
+  The most arrivals wins; then the fewest touches and falls; then the later model. M2a with `floor`
+  on drives the same rooms beside them.
+- **Then:** the 17 rooms and v1's 30 again (B5), and only then the 34 new rooms, once.
+- **What is not promised:** more arrivals than M2a.
+
 **So the candidate for B2 is the slow speed, and it is tested without training first.** The option
 `floor` lifts a forward speed between 0 and 0.2 to 0.2 on its way to the legs. November's review
 held it back because it latched: the model went on from the lifted speed and could never slow to a
