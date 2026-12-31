@@ -92,6 +92,9 @@ def cast(walls, x, y, a):
     return best
 
 
+TURN_RAD_S = 0.6     # while it turns the gyro drifts too: at this rate the drift is so much for each radian
+
+
 class Drive:
     """One drive of `home` with one sensor. `answers`, `true` and `wheels` are pose by pose, one for each view."""
 
@@ -103,7 +106,7 @@ class Drive:
         self.t, self.next_view = 0.0, 0.0
         self.answers, self.true, self.wheels = [], [], []
         self.walls = list(home.walls)
-        mapper.start(Start(along_per_m=2 * faults.scale_sd, turn_per_rad=max(faults.cw_under, 0.005), home=saved))
+        mapper.start(Start(along_per_m=2 * faults.scale_sd, turn_per_rad=max(faults.cw_under + faults.drift_rad_s / TURN_RAD_S, 0.005), home=saved))
         mapper.moved(Moved(0, 0.0, 0.0, 0.0))
 
     def see(self) -> View:
@@ -138,7 +141,7 @@ class Drive:
             self.true.append(self.pose)
             self.wheels.append(self.wheel)
 
-    def turn(self, by, rate=0.6):
+    def turn(self, by, rate=TURN_RAD_S):
         n = max(1, math.ceil(abs(by) / rate / 0.05))
         for _ in range(n):
             self.step(0.0, by / n / 0.05)
