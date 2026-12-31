@@ -340,6 +340,8 @@ class Handler(BaseHTTPRequestHandler):
             return w.projects_list()
         if len(rest) == 2 and rest[0] == "projects":
             return w.project(rest[1])
+        if len(rest) == 3 and rest[0] == "projects" and rest[2] == "drives":
+            return w.project_drives(rest[1], query.get("set", ""), query.get("scene", ""))
         raise api.ApiError(404, "not_found", f"no such API route /api/v1/{'/'.join(rest)}")
 
     def _page(self, segs: list) -> None:

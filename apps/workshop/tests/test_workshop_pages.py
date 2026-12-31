@@ -6644,6 +6644,54 @@ def projects_checks(browser, base, scratch):
         check(f"{tag}: no console error or failed request", not problems, problems)
         ctx.close()
 
+    # how each drive ended: the reasons counted, the paths in the rooms, one room's drives with the way to each, and the rule's answer in front
+    ends = post("", {"title": "How drives end", "problem": "p", "kind": "vision", "baseline": {"used": "the rules", "commit": base_commit}, "goal": {"measure": "m", "direction": "higher", "decision_rule": {"runs_per_scene": 2}}, "sets": [{"name": "new", "role": "decide_on"}]})["id"]
+    post(f"/{ends}/attempts", {"label": "The one", "change": "c", "expected": "e"})
+    code = {"r": "reached", "n": "no_closer", "t": "touch", "z": "a_new_ending"}
+    def played(target, k, *rows):
+        by = [{"scene": f"s{i}", "passes": m.count("r"), "contacts": m.count("t"), "drives": [{"run": f"duck/s{i}/run-2026123{k}-00000{j}", "passed": c == "r", "ended": code[c], "contacts": int(c == "t"), "path": [[0, 0], [1, 0.4], [2, 0.5]] if c == "r" else [[0, 0], [1, -0.4]]}
+                                                                                                for j, c in enumerate(m)]} for i, m in enumerate(rows)]
+        return post(f"/{ends}/scores", {"target": target, "set": "new", "passes": sum(b["passes"] for b in by), "scenes": len(by), "runs_per_scene": 2, "contacts": sum(b["contacts"] for b in by), "commit": base_commit, "source": {"type": "lab_run", "id": "l"}, "by_scene": by})
+    post(f"/{ends}/rooms", {"set": "new", "rooms": [{"id": f"s{i}", "start": [0, 0], "goal": [2, 0.5], "boxes": [["room_n", 1, 1.2, 1.5, 0.02, 0], ["chair0_seat", 1, 0, 0.2, 0.2, 0.3]]} for i in range(3)]})
+    post(f"/{ends}/goal/lock", {"confirm": True})
+    played("baseline", 0, "rr", "rn", "rt")
+    played("a1", 1, "nn", "nz", "rt")
+    for width in (1100, 390):
+        ctx, page, problems = open_page(browser, base + "/projects/" + ends + "?who=a1&room=s2", "dark", width=width)
+        page.wait_for_selector("#pe")
+        tag = f"projects ends {width}"
+        flat = lambda sel: re.sub(r"\s+", " ", page.inner_text(sel))
+        tiles = lambda: page.evaluate("[...document.querySelectorAll('.pe-tile')].map(t => [t.dataset.why, ...[...t.querySelectorAll('b')].map(b => +b.textContent), ...[...t.querySelectorAll('.pe-sq')].map(q => q.children.length)])")
+        check(f"{tag}: the failed drives are counted by how they ended, a square for each, and an ending the page has no words for is shown as it is", tiles() == [["no_closer", 3, 3], ["a_new_ending", 1, 1], ["touch", 1, 1]] and "a new ending" in flat("#pe") and "missed 5 of 6" in flat("#pe"), [tiles(), flat("#pe")])
+        check(f"{tag}: the rule's answer stands in front with both counts, and says what small means", page.get_attribute("#pa", "data-verdict") == "not_shown" and "No difference shown" in flat("#pa") and "does not mean they are equal" in flat("#pa")
+              and page.evaluate("[...document.querySelectorAll('.pa-val b')].map(b => +b.textContent)") == [1, 4, 1, 1] and "3 of its 5 failed drives" in flat("#pa"), flat("#pa"))
+        paths = lambda sel: page.evaluate("s => [...document.querySelectorAll(s + ' polyline.pe-way')].map(l => [l.dataset.as, 'missed' in l.dataset, 'faint' in l.dataset])", sel)
+        check(f"{tag}: every drive's way is drawn in its room, coloured by how it ended, the failed ones last with a cross, and a seat is an outline", paths(".pw-room[data-room=s2]") == [["yes", False, False], ["hit", True, False]] and paths(".pw-big") == paths(".pw-room[data-room=s2]")
+              and page.locator(".pw-room .pe-end").count() == 5 and page.locator(".pw-room .pw-over").count() == 3 and page.locator(".pw-room .pw-box").count() == 0, paths(".pw-room[data-room=s2]"))
+        page.click("#pa-look")
+        check(f"{tag}: the next thing to look at opens its reason and its first room, and only its rooms and drives stay strong", page.get_attribute(".pe-tile[data-why=no_closer]", "aria-pressed") == "true" and "why=no_closer" in page.url and "room=s0" in page.url
+              and page.evaluate("[...document.querySelectorAll('.pw-room')].map(r => 'dim' in r.dataset)") == [False, False, True] and paths(".pw-room[data-room=s1]") == [["no", True, False], ["no", True, True]], page.url)
+        page.focus(".pe-tile[data-why=no_closer]")
+        page.keyboard.press("Enter")
+        check(f"{tag}: pressed again it lets go, and the keyboard stays where it was", page.locator(".pw-room[data-dim]").count() == 0 and "why=" not in page.url and page.evaluate("document.activeElement.dataset.why") == "no_closer")
+        page.route("**/drives?*", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps({"runs": {"duck/s2/run-20261231-000000": {"path": "web/three/#a", "href": "http://127.0.0.1:1/web/three/#a"}, "duck/s2/run-20261231-000001": None}, "why": None})))
+        page.wait_for_load_state("networkidle")      # a reload cancels what is still on its way, and that reads as a failed request
+        page.reload()
+        page.wait_for_selector("#pe")
+        page.click(".pw-room[data-room=s2]")
+        page.wait_for_selector("#pe-drives a")
+        rows = page.evaluate("[...document.querySelectorAll('#pe-drives li')].map(l => l.innerText.replace(/\\s+/g, ' ').trim())")
+        check(f"{tag}: a room lists its drives, each opens in the Observatory, and one it does not have says so", len(rows) == 2 and "Reached the goal" in rows[0] and "Watch" in rows[0] and "Touched something" in rows[1] and "not here" in rows[1] and page.get_attribute("#pe-drives a", "href") == "http://127.0.0.1:1/web/three/#a"
+              and "does not have that drive" in flat("#pe-note"), rows)
+        page.focus("#pe-drives a")
+        check(f"{tag}: the drive a person is on is the only strong line in the large room", page.evaluate("[...document.querySelectorAll('.pw-big polyline.pe-way')].map(l => 'off' in l.dataset)") == [False, True])
+        page.select_option("#pw-cmp", "baseline")
+        check(f"{tag}: compared, each side has its own squares and its own lines", tiles()[0] == ["no_closer", 3, 1, 3, 1] and {p[0] for p in paths(".pw-room[data-room=s2]")} == {"who", "cmp"} and page.locator("#pe-drives h4").count() == 2, tiles())
+        if width == 390:
+            phone_audit(page, tag)
+        check(f"{tag}: no sideways scroll, no console error or failed request", page.evaluate("document.documentElement.scrollWidth <= innerWidth") and not problems, problems)
+        ctx.close()
+
     # behind the Observatory's /workshop/ mount: relative addresses, and a write that carries X-Client through
     proxy = PrefixProxy(int(base.rsplit(":", 1)[1]), "/workshop")
     try:
