@@ -830,6 +830,26 @@ with every training).** Computer vision's session owns the pages.
 | 5 | "About as good as" as a verdict | B's goal is that; the page can say better, worse or not shown | open |
 | 6 | Two trainings' settings side by side after the fact | the check before a start shows the one change; afterwards the page has words only | to check |
 
+**The training pages are judged with every training (the operator, 2026-12-31).** "I need to make sure
+that those platform capabilities work well with our own examples." So after each step of B (before
+the launch, at the launch, after the scores, at the conclusion) the decision is first read from the
+page alone, then from the records, and every difference goes on the list above. Four questions: is
+the result shown right; does the page say how it is judged; does it say what to do next; would a
+person who was not there decide the same.
+
+**First reading, 2026-12-31, with B0's drives on the operator's own page.** The counts, the reasons
+and the paths are right against the records. What it does not do yet:
+
+| # | Seen | Why it matters |
+| --- | --- | --- |
+| 7 | No answer at the top: it says 47 and 45 of 51, not whether 45 is good enough by the goal's own rule, which is written lower on the same page | the first question is left to the reader |
+| 8 | The easy rooms have the role "must keep working", and M2a lost two of 30 there. That is seen only after choosing that set by hand | a broken limit is hidden behind a good main count |
+| 9 | "Used today did better" is said of a room for one drive's difference: 2 against 1 and 3 against 2 of three, 1 against 0 of one | chance reads as a finding; the decision rule itself would say "not shown" |
+| 10 | In a comparison a room where both arrive once in three is green with a tick, "the same" | the hardest room looks solved |
+| 11 | Nothing says what to try next, though the reasons are counted beside it | that is what they are counted for: which are the driver's own, and which the rules have too |
+| 12 | Sets are called `duck-b-main` and `duck-avoidance-hold` | a person needs "harder rooms" and "easy rooms" |
+| 13 | B's main set has the role that "proves nothing", while B is concluded on it | ours to put right before the goal is locked: B needs a set that decides, and the page a verdict of the kind "not worse by more than N" (5 above) |
+
 **B is done when** a newly trained model, on those 17 rooms, arrives at most 3 times fewer than the
 rules in 51 drives, touches or falls no more often than they do, keeps v1's rooms, is no worse than
 M2a, and it is known at what it is better than the rules, if anything. Beating the rules is C.
