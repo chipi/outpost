@@ -47,6 +47,7 @@ def write(name, localisation, live=None, extra=None):
     for where in (data, *data.get("variants", {}).values()):          # the camera robot's simulator variant names its localisation itself: both are set
         if "plugins" in where or where is data:
             where.setdefault("plugins", {})["localisation"] = localisation
+            where["plugins"].pop("localisation_live", None)      # the camera robot names one too: each robot here names what its test says
             if live:
                 where["plugins"]["localisation_live"] = live
     data.update(extra or {})

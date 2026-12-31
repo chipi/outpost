@@ -53,8 +53,8 @@ check("a profile with both, not live: the known-map localisation, and the set ha
 check("... live: the second one, in place of the first", type(plugins.load(sim["both"], live=True)["localisation"]) is OwnMap and "localisation_live" not in plugins.load(sim["both"], live=True))
 check("a profile whose own localisation is own_map@1 runs it, live or not", all(type(plugins.load(sim["only_live"], live=v)["localisation"]) is OwnMap for v in (False, True)))
 standing = json.loads(json.dumps(both))
-standing.setdefault("localisation", {})["rest"] = {"every_s": 45.0, "hold_s": 3.0}
-standing["localisation"].setdefault("provenance", {}).update({"rest.every_s": "chosen", "rest.hold_s": "chosen"})
+standing.setdefault("localisation", {})["rest"] = {"stand_every_s": 45.0, "stand_for_s": 3.0}
+standing["localisation"].setdefault("provenance", {}).update({"rest.stand_every_s": "chosen", "rest.stand_for_s": "chosen"})
 (tmp / "standing.json").write_text(json.dumps(standing))
 check("the profile may say how often and how long it stands so that its gyro learns, and own_map@1 reads it", plugins.load(profiles.load_profile(tmp / "standing.json", "sim"), live=True)["localisation"].rest == (45.0, 3.0)
       and plugins.load(sim["both"], live=True)["localisation"].rest is None)

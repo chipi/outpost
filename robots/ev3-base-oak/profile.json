@@ -373,7 +373,7 @@
   ],
   "variants": {
     "sim": {
-      "plugins": {"locomotion": "diffdrive@1", "range_sensing": "range1d@1", "localisation": "map_fix@1", "looking": "looking@none", "local_controller": "rules@1"},
+      "plugins": {"locomotion": "diffdrive@1", "range_sensing": "range1d@1", "localisation": "map_fix@1", "localisation_live": "own_map@1", "looking": "looking@none", "local_controller": "rules@1"},
       "footprint": {
         "standoff_m": 0.25,
         "provenance": {"standoff_m": "assumed"},
@@ -386,6 +386,12 @@
           "provenance": {"turn_slip_m_per_rad": "chosen", "gyro_rest_deg_s": "chosen"},
           "measured": "no calibration record: chosen in MuJoCo, fitted to 24 recorded searches of 2026-12-27 by scripts/measure_turn_slip.py against the simulator's truth; with it on, 32 searches of 2026-12-28 ended a median 4.2 cm from where the robot believed, 21.8 without (docs/wip/EV3-DRIFT.md). The real robot's is not measured. gyro_rest_deg_s was chosen and driven in MuJoCo on 2026-12-30, 16 searches a side: the heading was a median 0.5 degrees off when the object was confirmed against 5.4, and 13 objects were found against 10 (docs/wip/NAVIGATION-PLAN.md step 4)",
           "why": "the metres the simulated robot is carried backwards for each radian it turns, which its wheels do not count (the operator's go of 2026-12-28); gyro_rest_deg_s: with the wheels still, a gyro change no faster than this is drift, not a turn (the operator's go of 2026-12-30)"
+        },
+        "rest": {
+          "stand_every_s": 45.0, "stand_for_s": 3.0,
+          "provenance": {"stand_every_s": "chosen", "stand_for_s": "chosen"},
+          "measured": "not measured and not driven yet: chosen (2026-12-31). In replays of recorded drives the simulated gyro's drift was learnt in 2 s of standing, after 0.5 s to settle, and held for 60 s (RFC-0069)",
+          "why": "a gyro's drift can be told from a turn only while the robot stands: before the first move, and every so often. Read only on a map the robot draws itself (the operator's go of 2026-12-31)"
         }
       },
       "locomotion": {
@@ -424,6 +430,12 @@
           "gyro": {"noise": {"drift_deg_s": 0.5, "cw_under": 0.025}, "provenance": {"noise": "chosen"},
                    "measured": "not measured on this robot: one experimenter's EV3 gyro, 40 or more turns by hand (docs/wip/ROBOT-DEFAULTS.md C6)",
                    "why": "the simulated gyro was exact; a real one drifts, and the position must hold with it"},
+          "odometry": {"kind": "odometry", "noise": {"along_per_m": 0.02, "turn_per_rad": 0.01}, "provenance": {"noise": "chosen"},
+                       "measured": "not measured on a robot: the values the replays of recorded simulated drives were mapped with (RFC-0069); a real robot's are to be measured",
+                       "why": "how far the wheels and the gyro are off, for each metre and each radian: the mapper weighs them against what the camera sees (the operator's go of 2026-12-31)"},
+          "depth_camera": {"noise": {"range_sd_m": 0.05}, "provenance": {"noise": "chosen"},
+                           "measured": "not measured: 0.05 gave the best maps in the replays, 0.02 was worse (largest error 0.14 to 0.34 m; RFC-0069)",
+                           "why": "how far the mapper trusts one depth view (the operator's go of 2026-12-31). The simulated picture itself is unchanged by it"},
         "perception": {
           "kind": "perception",
           "segment": "vision.point",

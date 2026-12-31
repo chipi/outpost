@@ -38,7 +38,7 @@ class OwnMap(DeadReckoning):
         self.place = None                # a robot that does not know the home is not placed on one; the mapper's frame begins where it stood
         self.draws_own = True            # the navigator minds what goes with it (navcore.minder)
         rest = profile.get("localisation.rest") if profile is not None else None
-        self.rest = (float(rest["every_s"]), float(rest["hold_s"])) if rest else None      # a gyro learns its drift only while the robot stands: how often, and how long
+        self.rest = (float(rest["stand_every_s"]), float(rest["stand_for_s"])) if rest else None      # a gyro learns its drift only while the robot stands: how often, and how long
         self.ended = False               # the process will give no pose again: waiting or looking round cannot help
         self.lost = False                # True from the process's `lost` (or no answer from it) until a fix is taken
         self.lost_why: str | None = None
