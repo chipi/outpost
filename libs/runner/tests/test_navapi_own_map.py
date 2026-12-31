@@ -421,6 +421,46 @@ try:
     check("B3: new_map is true or false: anything else is refused bad_place", reply.get("error", {}).get("code") == "bad_place", reply)
     r.close()
 
+    # ---- a mapping process that has died: a placement starts a fresh one and the next live goal runs ------------------------------------------
+    r = runner("both", "died")
+    r.call("goal.start", LIVE)
+    old_proc = r.mapper.proc
+    old_proc.terminate()
+    old_proc.wait(10)
+    r.goal = None
+    reply = r.call("goal.start", LIVE)
+    check("a mapping process that died between goals refuses the next live goal, with its last line or the plain fact, and runs nothing",
+          reply.get("error", {}).get("code") == "mapper_refused" and len(started()) == 1, reply)
+    r.host_service = types.SimpleNamespace(place=lambda *a: None, follow=lambda *a: None, wait=lambda *a, **kw: {"state": "up"}, environments=lambda: [])
+    r._read_truth = lambda: [0.0, 0.0, 0.0]
+    r._place({"x": 1.0, "y": 1.0, "yaw": 0.0}, None, None)
+    check("a simulated robot's placement then starts a fresh mapping process, beside a fresh navigator", r.placement["state"] == "placed" and r.mapper.alive() and r.mapper.proc is not old_proc, r.placement)
+    reply = r.call("goal.start", LIVE)
+    check("and the next live goal runs, on the fresh process", "run_key" in reply and len(started()) == 2 and r.mapper.alive(), reply)
+    r.close()
+
+    # ---- a navigator that does not start with the mapping process up: the process is not left behind --------------------------------------------
+    r = runner("both", "nav-fails")
+    real_connect_now = navapi.NavRunner._connect
+
+    def failing(self):
+        raise RuntimeError("the navigator API did not answer")
+
+    r.goal = None
+    navapi.NavRunner._connect = failing
+    try:
+        try:
+            r.call("goal.start", LIVE)
+            raised = None
+        except RuntimeError as exc:
+            raised = str(exc)
+    finally:
+        navapi.NavRunner._connect = real_connect_now
+    gone = made["mappers"][-1]
+    check("a navigator that does not start with live set stops the mapping process: it is gone, the runner keeps none, and the error comes through",
+          raised == "the navigator API did not answer" and gone.poll() is not None and r.mapper is None and r.live is False, (raised, gone.poll(), r.mapper))
+    r.close()
+
     # ---- a robot whose own localisation is own_map@1: its goals with a known map are for it too, and it is never asked to restart ----------------
     r = runner("own", "own-only")
     check("a robot whose plugins.localisation is own_map@1 asked `live` starts no restart: it draws its own map in both modes, and its navigator is handed the view socket",

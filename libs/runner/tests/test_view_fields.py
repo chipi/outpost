@@ -1,7 +1,6 @@
 """`range.view`'s additions for a mapper (RFC-0069 step 4, outpost_runner/image_face.py ViewServer): `free`, `low`, `low_clear`, `origin`, `sensor`, `sigma_m` and `field`, beside the `points` that map_fix@1 reads. A stand-in render, a real Unix
 socket, no simulator. It shows that: the fields are the profile's and the picture's (a wall in reach leaves no column free, open space leaves them all, a thing nearer than the camera's minimum is not a free ray, a low box is `low`); `sigma_m` is there only
-when the profile names it, and `free` and `field` only when it names `range_m`; `points` are what depthslice.points gives and keep their (x, y) form; and map_fix@1, fed the same views with and without the added fields (as the navigator hands them on:
-its `points` only), answers the same, pose and events. It also measures what one view costs.
+when the profile names it, and `free` and `field` only when it names `range_m`; `points` are what depthslice.points gives and keep their (x, y) form. It also measures what one view costs. (That map_fix@1 answers the same on the same views with and without the fields is a navcore test: the runner may not import navcore.)
 Run: cd libs/runner && uv run python tests/test_view_fields.py"""
 
 import atexit
@@ -18,10 +17,6 @@ from pathlib import Path
 
 from outpost_runner import image_face
 from runfile import depthcamera, depthslice
-
-REPO = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(REPO / "libs" / "navcore" / "src"))     # the plugin the views are fed to; the runner imports no navcore, this test does
-from navcore.plugins.map_fix import MapFix  # noqa: E402
 
 failures = []
 
@@ -98,33 +93,10 @@ bare = {k: v for k, v in BLOCK.items() if k not in ("noise", "range_m")}
 b = view_of(render_of(wall_x=2.0), bare)
 check("a profile that names no noise gives no sigma_m, and one with no range_m no free and no field", "sigma_m" not in b and "free" not in b and "field" not in b and b["points"], sorted(b))
 
-# ---- map_fix@1 answers the same with and without them ----------------------------------------------------------------------------
-RES, GW, GH = 0.05, 60, 40
-GRID = {"res_m": RES, "origin": (0.0, 0.0), "width": GW, "height": GH, "cells": "".join("#" if (x == 51 or y in (0, GH - 1)) else "." for y in range(GH) for x in range(GW))}
-TICK = 50_000_000
-render = render_of(wall_x=1.55)
-
-
-def fix_with(answer):
-    """map_fix@1 as the navigator feeds it (navigator._ask_views): `captured_at_ns` and `points` of the answer, the robot standing 0.1 m behind where its odometry puts it."""
-    p, events = MapFix(), []
-    p.know(GRID)
-    p.on_odom(0, (0.0, 0.0, 0.0))
-    p.place((0.9, 1.0, 0.0))
-    for i in range(1, 13):
-        p.on_odom(i * TICK, (0.0, 0.0, 0.0))
-    p.sight(6 * TICK, [tuple(q) for q in answer["points"]])
-    taken = p.fix(lambda **e: events.append(e))
-    return taken, p.pose(), events
-
-
-with serve("m", lambda: render) as vs:
+# ---- two views of one picture are one answer (that map_fix@1 answers the same with and without the fields is libs/navcore/tests/test_view_fields_ignored.py) --------------
+with serve("m", lambda: render_of(wall_x=1.55)) as vs:
     full = ask(vs.path, "range.view")
     again = ask(vs.path, "range.view")
-old = {k: full[k] for k in ("status", "captured_at_ns", "points")}
-a, b2 = fix_with(full), fix_with(old)
-check("the same view with the added fields and without them: map_fix takes it or not alike, puts the pose where it did, and records the same", a == b2 and a[0] is True, (a, b2))
-check("... and that fix moved the belief (the test is not of two do-nothings)", abs(a[1][0] - 0.9) > 0.03, a[1])
 check("two views of the same picture are the same answer", full["points"] == again["points"] and full["free"] == again["free"] and full["low"] == again["low"])
 
 # ---- what one view costs --------------------------------------------------------------------------------------------------------
@@ -139,7 +111,7 @@ for _ in range(10):
     vs.view()
 ms = (time.perf_counter() - t0) * 100
 print(f"INFO one view of the profile's 640 by 480 picture takes {ms:.1f} ms here (conversion, points, free and low)")
-check("LOW_REACH_M is the chosen 1.8", image_face.LOW_REACH_M == 1.8)
+check("LOW_WITHIN_M is the chosen 1.8", image_face.LOW_WITHIN_M == 1.8)
 
 print(f"VIEW FIELDS {'FAIL' if failures else 'PASS'}")
 sys.exit(1 if failures else 0)

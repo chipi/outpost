@@ -118,6 +118,11 @@ def time_of(p: dict) -> float | None:
     return float(min(named)) if named else None
 
 
+def drawn(map_record: dict | None) -> bool:
+    """Whether a goal runs on a map the robot draws itself (its `map` record says `live`)."""
+    return bool(map_record) and map_record.get("mode") == scenemode.LIVE
+
+
 class GoalWatch:
     """One goal run: its truth sampled, its truth guardrails checked, its run copied into the official one."""
 
@@ -221,15 +226,11 @@ class GoalWatch:
         self._count_perception(address)
         self._count_mapping(address)
 
-    def _drawn(self) -> bool:
-        """Whether this goal runs on a map the robot draws itself (its `map` record says `live`)."""
-        return bool(self.map_record) and self.map_record.get("mode") == scenemode.LIVE
-
     def _count_mapping(self, truth_address) -> None:
         """The mapping process's own connections to the truth's address and the referee's port, as `_count_perception` counts the perception process's: a mapper that held one would defeat ADR-0022, and
         the navigator's count does not see it. Nothing for a goal on a known map."""
         pid = getattr(getattr(self.runner, "mapper", None), "pid", None)
-        if not self._drawn() or not isinstance(pid, int):
+        if not drawn(self.map_record) or not isinstance(pid, int):
             return
         routes = [a for a in (truth_address, ("127.0.0.1", self.runner.listen_port) if self.runner.listen_port else None) if a]
         counts = [n for n in (truth_connections(pid, a) for a in routes) if n is not None]
@@ -367,7 +368,7 @@ class GoalWatch:
                     if self.pcp is not None and perceptioncheck.remote_of(self.pcp.path) == "live":
                         self.build = {**self.build, "remote": "live"}     # written only when a call reached a model (ADR-0028's amendment, rule 2); the run record has it from here, and runner.json
                         more["amend_run"] = {"build": self.build}
-                    if self._drawn():       # what the run says of its map is told again with the count, now that it is known
+                    if drawn(self.map_record):       # what the run says of its map is told again with the count, now that it is known
                         more["amend_run"] = {**more.get("amend_run", {}), "map": {**self.map_record, "mapping_connections": dict(self.mapping_route)}}
                     if self.state in ENDS:
                         self.copy.finish(self.state, **more)
@@ -420,7 +421,7 @@ class GoalWatch:
                 "truth_connections": dict(self.route), "evaluator_profile": self.evaluator, "navigator_profile": self.navigator_profile,
                 "evaluator_scene": self.runner.evaluator_scene, "evaluator_truth": self.evaluator_truth, "build": self.build,
                 "sensor_noise": self.sensor_noise, **({"map": self.map_record} if self.map_record else {}),
-                **({"mapping_connections": dict(self.mapping_route)} if self._drawn() else {}), **self.part_summary()}
+                **({"mapping_connections": dict(self.mapping_route)} if drawn(self.map_record) else {}), **self.part_summary()}
 
     def perception_check(self) -> dict:
         try:
@@ -602,9 +603,14 @@ class NavRunner:
                 self._start_mapper(env)
             except mapperproc.MapperRefused as exc:
                 self.live, refused = False, exc                 # never a navigator that draws a map with none behind it: it runs as it does for a known map, and the goal is refused with the process's own line
-        self.proc = subprocess.Popen(self._command(), stdout=self.log, stderr=subprocess.STDOUT, env=env, start_new_session=True)
-        self._connect()
-        self.hello = check_hello(self.api("hello"))
+        try:
+            self.proc = subprocess.Popen(self._command(), stdout=self.log, stderr=subprocess.STDOUT, env=env, start_new_session=True)
+            self._connect()
+            self.hello = check_hello(self.api("hello"))
+        except BaseException:
+            self._stop_mapper()                                 # a navigator that did not start leaves no mapping process behind it
+            self.live = False
+            raise
         if refused is not None:
             raise refused
 

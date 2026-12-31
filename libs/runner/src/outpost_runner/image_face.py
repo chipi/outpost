@@ -51,7 +51,7 @@ from runfile.navcontract import CAMERA_CONTRACT
 METHODS = ["camera.image"]
 MM_MAX = 65535
 VIEW_CONTRACT = 1
-LOW_REACH_M = 1.8           # chosen: how far ahead the view looks for what lies lower than the band (depthslice.low); the navigator's short memory of near things is within this
+LOW_WITHIN_M = 1.8           # chosen: how far ahead the view looks for what lies lower than the band (depthslice.low); the navigator's short memory of near things is within this
 MIN_INTERVAL_S = 0.2        # chosen: at most 5 frames a second from this face; the profile has no rate for the camera (RFC-0039 R4: the render is at the call and nothing reads a rate)
 
 
@@ -223,7 +223,7 @@ class _Unclipped:
 class ViewServer(ImageServer):
     """`range.view` on a socket of its own, the navigator's (map_fix@1): the same render as a planar view of distances (runfile.depthslice) and never a picture, so the navigator never
     needs the image socket, which the perception process and the simulated camera's reader hold (RFC-0053 Q15). `{status: "answer", captured_at_ns, points: [[x, y], ...]}` in the robot's frame, metres, or `{status: "unavailable", reason}`.
-    Beside `points` (all that map_fix@1 reads) it says what a mapper needs (RFC-0069): `free` (end points of the columns whose ray met nothing up to the profile's `range_m`), `low` and `low_clear` (depthslice.low: what lies lower than the band within LOW_REACH_M,
+    Beside `points` (all that map_fix@1 reads) it says what a mapper needs (RFC-0069): `free` (end points of the columns whose ray met nothing up to the profile's `range_m`), `low` and `low_clear` (depthslice.low: what lies lower than the band within LOW_WITHIN_M,
     and how far the floor was seen clear in the other columns), `origin` [x, y, z] (the mount), `sensor` (its id), `sigma_m` (the profile's `noise.range_sd_m`, when it names one) and `field` {fov_rad, near_m, far_m}; `free` and `field` only when the profile names `range_m`. It takes its turn at the
     gate with the image face it stands beside: the spacing is the gate's, whoever asks."""
 
@@ -246,7 +246,7 @@ class ViewServer(ImageServer):
             raw = depth_mm(base64.b64decode(r["depth"]), float(self.block.get("range_min_m", 0.0)), float(self.block.get("range_m", float("inf"))))
             values = struct.unpack(f"<{r['width'] * r['height']}H", raw)
             mount, far = self.block["mount"], self.block.get("range_m")
-            low, clear = depthslice.low(values, r["width"], r["height"], self.k, mount, LOW_REACH_M)
+            low, clear = depthslice.low(values, r["width"], r["height"], self.k, mount, LOW_WITHIN_M)
             return {"status": "answer", "captured_at_ns": int(r["wall_ns"]),
                     "points": depthslice.points(values, r["width"], r["height"], self.k, mount),
                     **({"free": depthslice.free(_Unclipped(base64.b64decode(r["depth"]), float(far)), r["width"], r["height"], self.k, mount, float(far))} if far is not None else {}),
