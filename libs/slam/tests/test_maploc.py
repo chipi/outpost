@@ -1,11 +1,12 @@
 """The Rust mapper `maploc` behind the line, on the made-up homes (RFC-0069 step 1). No simulator.
 Run: cd libs/slam && uv run python tests/test_maploc.py
 
-It builds the program (cargo, offline) and drives homes.py's three homes with a depth camera and a lidar, three seeds each, with the
+It builds the program (cargo, the locked packages), runs its own tests, and drives homes.py's three homes with a depth camera and a lidar, three seeds each, with the
 simulated robot's own wheel and gyro faults. Every drive prints its numbers; only what holds with a clear margin on all of them is a
 check. The rest are numbers to read. Without cargo it says so and exits 0: that is a skip, not a pass."""
 
 import dataclasses
+import os
 import shutil
 import statistics
 import subprocess
@@ -75,14 +76,29 @@ def row(name, d):
 
 cg = cargo()
 if cg is None:
+    if os.environ.get("CI"):
+        sys.exit("FAIL: GitHub must build the mapper, and cargo is not there")
     print("SKIP: cargo is not installed here, so the Rust mapper is not built and these drives were not run")
     sys.exit(0)
-built = subprocess.run(["nice", "-n", "10", cg, "build", "--release", "--offline", "-j", "8"], cwd=CRATE, capture_output=True, text=True)
+
+
+def rust(*what):
+    """cargo with the locked packages: from this machine's own store, and only where they are missing (a fresh GitHub runner) from the net."""
+    for where in (["--offline"], []):
+        done = subprocess.run(["nice", "-n", "10", cg, *what, "--release", "--locked", *where, "-j", "8"], cwd=CRATE, capture_output=True, text=True)
+        if not done.returncode or "offline" not in done.stderr:
+            break
+    return done
+
+
+built = rust("build")
 if built.returncode:
     print(built.stderr[-2000:])
     ok("the mapper builds", False)
     sys.exit(1)
 BINARY = str(CRATE / "target/release/maploc")
+tested = rust("test")
+ok("the mapper's own tests", not tested.returncode, [t for t in tested.stdout.splitlines() if "test result" in t or "FAILED" in t] or tested.stderr[-600:])
 
 HOMES = {"four rooms": homes.FOUR_ROOMS, "alike": homes.ALIKE, "hall": homes.HALL}
 rows = []
