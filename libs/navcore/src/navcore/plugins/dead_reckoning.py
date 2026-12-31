@@ -23,6 +23,12 @@ FIX = SimpleNamespace(jump_m=0.3, jump_rad=0.35, record_m=0.1, loop_credit_s=3.0
                       offset_max_m=1.0, offset_half_s=90.0, move_m=0.05, move_rad=0.02, parted_m=0.25, parted_rad=0.1)
 
 
+
+def heading_by_gyro(profile) -> bool:
+    """Whether this robot's odometry takes its heading from a gyro: what a calibration of its turns asks."""
+    return any(isinstance(s, dict) and s.get("kind") == "gyro" for s in (profile.get("sensors") or {}).values())
+
+
 class DeadReckoning:
     name = "dead_reckoning"
     version = 1

@@ -8,6 +8,8 @@ right, then to the left, a corner a goal; what its odometry counted is laid besi
 import argparse
 import json
 import math
+import shutil
+import time
 from pathlib import Path
 
 from common import check, finish
@@ -16,9 +18,9 @@ from runfile import scenefile
 from sim_made_world import WithWorkshop
 from sim_turn_scale import ENV, ROBOT, ROOM, with_share
 
-LAPS, WITHIN_S = 3, 90
-RIGHT = [(-0.5, 1.0), (-0.5, -1.0), (-2.5, -1.0), (-2.5, 1.0)]        # the room's frame is its start: 1.5 m from the wall ahead
-WAYS = {"right": ((-2.5, 1.0, 0.0), RIGHT), "left": ((-2.5, -1.0, 0.0), [(x, -y) for x, y in RIGHT])}
+LAPS, WITHIN_S, STAND_S = 3, 90, 3.0        # it stands before every corner, as when it draws its own map: a gyro's drift is learned only while the robot stands
+RIGHT = [(2.0, 0.0), (2.0, -2.0), (0.0, -2.0), (0.0, 0.0)]       # from where the robot starts, ahead and to its left: no map is given, so it counts from there
+WAYS = {"right": ((-2.5, 1.0, 0.0), RIGHT), "left": ((-2.5, -1.0, 0.0), [(x, -y) for x, y in RIGHT])}        # the starts are the room's
 
 
 def turned(rows: list) -> tuple:
@@ -43,6 +45,7 @@ def drive(s, way: str) -> dict:
         raise Stop(f"not placed: {placed}")
     odom, truth = {}, {}
     for i, (x, y) in enumerate(corners * LAPS):
+        time.sleep(STAND_S)
         said = s.referee("goal.start", {"kind": "point", "params": {"x": x, "y": y}, "done_when": {"within_s": WITHIN_S}, "goal_run": {"id": i + 1, "name": f"{way} corner {i + 1}"}}, timeout=180.0)
         if "run_key" not in said:
             raise Stop(f"corner {i + 1} not taken: {said}")
@@ -84,12 +87,16 @@ def main() -> None:
             check("the room is made", st == 201, (st, w))
             if not s.up_in(scenefile.content_id(s.worlds("GET", f"/{w['id']}")[1]["scene"])):
                 raise Stop(f"the robot did not come up: {s.host('GET', '/status')[1]}")
-            for way in WAYS:
-                row = {"share": v, **drive(s, way)}
-                print("SQUARE", json.dumps(row), flush=True)
-                with open(a.out / "squares.jsonl", "a") as f:
-                    f.write(json.dumps(row) + "\n")
-                check(f"with {v:g}, {LAPS} times round to the {way}", True)
+            try:
+                for way in WAYS:
+                    row = {"share": v, **drive(s, way)}
+                    print("SQUARE", json.dumps(row), flush=True)
+                    with open(a.out / "squares.jsonl", "a") as f:
+                        f.write(json.dumps(row) + "\n")
+                    check(f"with {v:g}, {LAPS} times round to the {way}", True)
+            finally:
+                if s.nav_folder().is_dir():
+                    shutil.copytree(s.nav_folder(), a.out / f"nav-{v:g}")
 
 
 if __name__ == "__main__":

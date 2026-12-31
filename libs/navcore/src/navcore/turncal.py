@@ -15,6 +15,7 @@ from pathlib import Path
 from . import contract
 from .client import LeaseLost, Rpc, StateStream
 from .clock import thread, time
+from .plugins.dead_reckoning import heading_by_gyro
 
 PROCEDURE = "turn_scale"
 LEGS = (1, 3, 10)           # full turns, each way: what one leg leaves in doubt is small beside a wall's 90 degrees over the next
@@ -95,7 +96,7 @@ def turned(odom: float, before: float, after: float, ratio: float) -> float:
 
 def offered(profile, links: dict) -> bool:
     """A robot whose profile has a gyro and whose camera gives views of distances. No robot is named."""
-    return "view" in links and any(isinstance(s, dict) and s.get("kind") == "gyro" for s in (profile.get("sensors") or {}).values())
+    return "view" in links and heading_by_gyro(profile)
 
 
 def params(profile, given: dict) -> dict:
