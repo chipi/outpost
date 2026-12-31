@@ -130,11 +130,22 @@ No more long rounds of single searches: 16 a side cannot tell 13 from 10.
 | It says | Drives | What was found | State |
 | --- | --- | --- | --- |
 | 15 s without getting closer | 22 | in 14 it was going down a longer way, taken because the short one closed, and was measured against the short one | a switched-off fix exists (`detour`); its test in these rooms is ready |
-| no room to turn | 7 in the two last final rounds and ten recorded drives | one turn counted as two (3, perhaps 4); an obstacle that is not there (1); really too little room by its own map (1); not explained (1) | fixes on branches `stuck-after-a-look` and `milestone-b` |
-| stuck | 4 | 3 had stood for a look; 1 was really held by a pillar | the same branch |
+| no room to turn | 7 in the two last final rounds and ten recorded drives | one turn counted as two (3, perhaps 4); an obstacle that is not there (1); really too little room by its own map (1); not explained (1) | two fixed, see below |
+| stuck | 4 | 3 had stood for a look; 1 was really held by a pillar | fixed |
 
 The obstacle that is not there: after a look down the nearest return was the floor in front of the
-duck, and the stop put a point there. Twice in 425 drives, both ended for it.
+duck, and the stop put a point there. Twice in 425 drives, both ended for it. Fixed; the fix was not
+part of the comparison below.
+
+**The comparison of the turn and the stuck rule (2026-12-31), 64 drives a side in the rooms where
+these endings happen, the rule written before:** kept. "No room to turn" and "stuck" together 6
+before and 2 after (at most half was asked, and 6 was the fewest that could be judged); arrivals 52
+and 52; touches 0 and 2, neither drive with a careful turn in it. **So the endings are fewer and the
+arrivals are not more:** "15 s without getting closer" ended 6 drives before and 8 after.
+
+Of the two endings left, one had too little room by its own map. In the other the duck stopped in
+the middle of a careful turn and stood for three seconds; the same turn, going on, counted as a
+second one at that place. Not fixed: the next thing to look at for this ending.
 
 ## What each new behaviour must keep
 
