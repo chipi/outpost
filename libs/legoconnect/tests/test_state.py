@@ -295,5 +295,35 @@ for bad in ({"gyro_rest_deg_s": 1.5}, {"gyro_rest_deg_s": 0.0, "gyro": True}, {"
     except ValueError:
         check(f"refused: {bad}", True)
 
+# a gyro that reads a clockwise turn short (the profile's gyro_cw_short)
+def short(told, plan, reads=0.975, drift=0.0, rest=None):
+    """The heading's error at the end, degrees, of a robot whose gyro reads whole degrees and `reads` of each clockwise turn; `plan` as in `drifting`, a turn below 0 is to the left."""
+    b, g = StateBuilder(Settings(0.3, 1.5, D, W, gyro=True, gyro_rest_deg_s=rest, gyro_cw_short=told)), Ev3Gate()
+    true = said = 0.0
+    st = b.build(g.state(), 1)
+    for seconds, metres, turned, wheels in plan:
+        for _ in range(round(seconds * 20)):
+            step = turned / (seconds * 20)
+            true, said = true + step, said + step * (reads if step > 0 else 1.0) + drift / 20
+            g.move(metres / (seconds * 20) + (0.002 if wheels else 0.0), metres / (seconds * 20) - (0.002 if wheels else 0.0))
+            g.angle = float(math.floor(said))
+            st = b.build(g.state(), b._t_ns + 50_000_000)
+    return math.remainder(math.degrees(pose(st)[2]) + true, 360.0)
+
+
+RIGHT, LEFT = [(6.0, 0.0, 360.0, True)] * 5, [(6.0, 0.0, -360.0, True)] * 5
+check("five turns to the right read 2.5 % short: 45 degrees off when nobody says so", abs(short(0.0, RIGHT) - 45.0) < 1.5, short(0.0, RIGHT))
+check("... and within 1.5 when the profile does", abs(short(0.025, RIGHT)) < 1.5, short(0.025, RIGHT))
+check("turns to the left are left as they are", abs(short(0.025, LEFT)) < 1.5, short(0.025, LEFT))
+check("half the fault told takes off half the error", abs(short(0.0125, RIGHT) - 22.8) < 1.5, short(0.0125, RIGHT))
+check("a long straight drive is not bent by the gyro's one-degree steps, drift or none: 400 s", all(abs(short(0.025, [(10.0, 0.0, 0.0, False), (400.0, 40.0, 0.0, False)], drift=d, rest=1.5)
+      - short(0.0, [(10.0, 0.0, 0.0, False), (400.0, 40.0, 0.0, False)], drift=d, rest=1.5)) < 0.5 for d in (0.0, 0.5, -0.5)))
+for bad in ({"gyro_cw_short": 0.02}, {"gyro_cw_short": -0.01, "gyro": True}, {"gyro_cw_short": 0.6, "gyro": True}, {"gyro_cw_short": True, "gyro": True}, {"gyro_cw_short": float("nan"), "gyro": True}):
+    try:
+        Settings(0.3, 1.5, D, W, **bad)
+        check(f"refused: {bad}", False)
+    except ValueError:
+        check(f"refused: {bad}", True)
+
 print("STATE", "FAIL " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)

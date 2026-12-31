@@ -168,6 +168,17 @@ check("a pose that is not numbers is no fix and no error", p.fix(record) is Fals
 svc.at(2.0, 0.0, 0.0, 50 * S)
 check("a pose for an instant the odometry does not have is no fix and no error", p.fix(record) is False)
 
+# a robot that turns on the spot at 200 degrees a second: 10 degrees between two samples of its odometry, 20 a second. A view half way between them (the first drive in the simulator: the belief swung 5 degrees)
+q = OwnMap()
+q.bind(Rpc(tmp / "m.sock"))
+RATE = math.radians(200)
+for i in range(11):
+    q.on_odom(10 * S + i * S // 20, (0.0, 0.0, RATE * i / 20))
+at = 10 * S + 9 * S // 20 + S // 40
+svc.state = {"pose": {"x": 0.0, "y": 0.0, "yaw": RATE * (at - 10 * S) / S}, "t_ns": at, "state": "ok", "spread": None}
+check("a view between two samples of the odometry is paired with where the robot was between them: turning fast does not turn the map's frame",
+      q.fix(record) is True and abs(q.belief.map_from_odom[2]) < 1e-9, math.degrees(q.belief.map_from_odom[2]))
+
 # ---- the socket is gone ------------------------------------------------------------------------------------------------------------------------
 events.clear()
 last = p.grid()

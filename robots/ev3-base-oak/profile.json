@@ -382,10 +382,10 @@
       },
       "localisation": {
         "odometry": {
-          "turn_slip_m_per_rad": 0.0138, "gyro_rest_deg_s": 1.5,
-          "provenance": {"turn_slip_m_per_rad": "chosen", "gyro_rest_deg_s": "chosen"},
-          "measured": "no calibration record: chosen in MuJoCo, fitted to 24 recorded searches of 2026-12-27 by scripts/measure_turn_slip.py against the simulator's truth; with it on, 32 searches of 2026-12-28 ended a median 4.2 cm from where the robot believed, 21.8 without (docs/wip/EV3-DRIFT.md). The real robot's is not measured. gyro_rest_deg_s was chosen and driven in MuJoCo on 2026-12-30, 16 searches a side: the heading was a median 0.5 degrees off when the object was confirmed against 5.4, and 13 objects were found against 10 (docs/wip/NAVIGATION-PLAN.md step 4)",
-          "why": "the metres the simulated robot is carried backwards for each radian it turns, which its wheels do not count (the operator's go of 2026-12-28); gyro_rest_deg_s: with the wheels still, a gyro change no faster than this is drift, not a turn (the operator's go of 2026-12-30)"
+          "turn_slip_m_per_rad": 0.0138, "gyro_rest_deg_s": 1.5, "gyro_cw_short": 0.02,
+          "provenance": {"turn_slip_m_per_rad": "chosen", "gyro_rest_deg_s": "chosen", "gyro_cw_short": "chosen"},
+          "measured": "no calibration record: chosen in MuJoCo, fitted to 24 recorded searches of 2026-12-27 by scripts/measure_turn_slip.py against the simulator's truth; with it on, 32 searches of 2026-12-28 ended a median 4.2 cm from where the robot believed, 21.8 without (docs/wip/EV3-DRIFT.md). The real robot's is not measured. gyro_rest_deg_s was chosen and driven in MuJoCo on 2026-12-30, 16 searches a side: the heading was a median 0.5 degrees off when the object was confirmed against 5.4, and 13 objects were found against 10 (docs/wip/NAVIGATION-PLAN.md step 4). gyro_cw_short: six recorded drives of 2026-12-30 and 31 read right turns 2.4 to 3.6 % short against the simulator's truth, and the simulated fault is 2.5 %; 0.02 is a fifth less on purpose, for a calibration by hand does not hit it exactly either. Driven 2026-12-31, four routes a side: wheels and gyro alone ended 2 to 4 degrees off against 26 to 33 (docs/wip/EV3-DRIFT.md). The real robot's is not measured",
+          "why": "the metres the simulated robot is carried backwards for each radian it turns, which its wheels do not count (the operator's go of 2026-12-28); gyro_rest_deg_s: with the wheels still, a gyro change no faster than this is drift, not a turn (the operator's go of 2026-12-30); gyro_cw_short: the share of a right turn the gyro does not report, put back (the operator's go of 2026-12-31). The simulated fault is one we set, so drives in the simulator show that the correction works, not that this number is a real gyro's"
         },
         "rest": {
           "stand_every_s": 45.0, "stand_for_s": 3.0,

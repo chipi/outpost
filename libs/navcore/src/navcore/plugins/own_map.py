@@ -17,6 +17,8 @@ last grid is the grid.
 The map's cell is the process's. The planner reads cells of its own size: a mapper whose cell differs is the navigator's to resample, not this plugin's (not built).
 """
 
+import math
+
 from navcore.decision import decision
 from navcore.frames import compose, inverse, move_grid
 
@@ -68,11 +70,26 @@ class OwnMap(DeadReckoning):
             at = (float(pose["x"]), float(pose["y"]), float(pose["yaw"])) if pose else None
         except (KeyError, TypeError, ValueError):
             at = None
-        if at is None or not isinstance(t_ns, int) or not self.belief.on_fix(t_ns, at):
+        near = self._sample(t_ns) if at is not None and isinstance(t_ns, int) else None
+        if near is None or not self.belief.on_fix(near[0], compose(at, compose(inverse(self._odom_at(t_ns)), near[1]))):      # the place at that view, carried to the odometry's own sample beside it
             return False
         self.map_counter = st.get("map")
         self._found(record, at)
         return True
+
+    def _sample(self, t_ns: int) -> tuple | None:
+        """The odometry's sample nearest an instant, (t_ns, pose), or None when none is within 0.1 s, as Localizer.on_fix pairs them."""
+        near = min(list(self.belief._odom), key=lambda e: abs(e[0] - t_ns), default=None)
+        return near if near is not None and abs(near[0] - t_ns) <= 100_000_000 else None
+
+    def _odom_at(self, t_ns: int) -> tuple:
+        """Where the odometry was at that instant, between its samples: a robot that turns on the spot turns by several degrees from one to the next."""
+        held = list(self.belief._odom)
+        for (ta, a), (tb, b) in zip(held, held[1:]):
+            if ta <= t_ns <= tb and tb > ta:
+                u = (t_ns - ta) / (tb - ta)
+                return a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1]), a[2] + u * math.remainder(b[2] - a[2], math.tau)
+        return self._sample(t_ns)[1]
 
     def _lose(self, record, why: str) -> None:
         self.lost, self.lost_why = True, why
@@ -110,8 +127,7 @@ class OwnMap(DeadReckoning):
         at = g.get("at")
         if at is None or g.get("map") == self.map_counter or self.belief.map_from_odom is None:
             return self.belief.delta()
-        t_ns, odom = min(list(self.belief._odom), key=lambda e: abs(e[0] - at["t_ns"]), default=(None, None))
-        if t_ns is None or abs(t_ns - at["t_ns"]) > 100_000_000:        # as Localizer.on_fix pairs them
+        if self._sample(at["t_ns"]) is None:
             return self.belief.delta()
-        p = at["pose"]
+        p, odom = at["pose"], self._odom_at(at["t_ns"])
         return compose(self.belief.map_from_odom, inverse(compose((p["x"], p["y"], p["yaw"]), inverse(odom))))
