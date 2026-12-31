@@ -1,6 +1,6 @@
 # The navigator contract
 
-**Version 1.16.** What a navigator answers to its runner and to Mission Control: the duck's payload
+**Version 1.18.** What a navigator answers to its runner and to Mission Control: the duck's payload
 (`duck.payload`, the courses' navigator) and its navigator API (`duck.nav.server`, Mission
 Control's, behind `outpost-runner referee`) both keep it, and another robot's navigator can. The
 names are in
@@ -134,7 +134,7 @@ A side that reads `hello` refuses a navigator whose `contract` has another major
 own, saying both (`runfile.navcontract.check_hello`); a minor version adds and never changes.
 
 **The schema.** The params and the result of every method, payload and navigator API, are JSON
-Schema 2020-12 in `libs/runfile/src/runfile/schemas/navigator-api-1.16.json`: one document, a `$defs`
+Schema 2020-12 in `libs/runfile/src/runfile/schemas/navigator-api-1.18.json`: one document, a `$defs`
 entry `<method>.params` and `<method>.result` for each. It is written by `runfile.navschema` from the
 names in `runfile.navcontract`; after a change to either, `make navigator-schema` rewrites it (a new
 contract version renames it). `make test-libs` fails while the file differs from what the module
@@ -638,6 +638,52 @@ it every call is a render, as before. Only the simulated camera's reader sends i
 watching the camera takes next to no views from the navigator; the perception process does so for
 `runner.look` alone, never for a goal's ask.
 
+## 1.18: `map_mode: live`, a map the robot draws itself (RFC-0069 step 4)
+
+Additive, and the runner's: a navigator below 1.18 is never started with the new argument, because a
+profile that names no own-map localisation is not asked for the mode. 1.17 is another change's and
+is not in this tree.
+
+- **`map_mode: "live"`** of `outpost-runner referee`'s `goal.start`: no map is given, and the robot
+  draws its own. `scene` and `prior` are a known map; none is as before. A robot is asked for `live`
+  only when its profile names an own-map localisation (`own_map@`): in `plugins.localisation_live`,
+  else in `plugins.localisation`. For any other robot the answer is today's `bad_map_mode`
+  ("map_mode is scene here, not 'live': ..."). A goal that also names a `map` is `bad_map_mode`.
+  Every goal kind may ask for it, and a real robot (a host with no truth) too.
+- **The profile** may name both localisations: `plugins.localisation` (the one used with a known
+  map, as before) and the optional `plugins.localisation_live` (the one used with `map_mode: live`;
+  it needs the first beside it). The navigator takes the one its launch asks for when it starts: a
+  goal that changes the choice is a restart of the navigator and of the mapping process, and is
+  refused `goal_running` while a goal runs. A goal with no `map_mode` is exactly what it was for
+  every robot.
+- **The navigator's launch argument `--map SOCKET`** (`navcore.generic`, `navcore.generic_payload`):
+  the mapping process's socket, the navigator's `map` link; with it the localisation is the live
+  one. A robot whose localisation for the run is `map_fix@` or `own_map@` is also given `--view
+  SOCKET`.
+- **The mapping process** (`apps/mapping`, `outpost-mapping serve`) is the referee's: started just
+  before the navigator and stopped just after it, restarted by a placement (the simulator's restart
+  begins a new map), and kept between goals that name no start pose. It is given the profile, the
+  robot's socket and the view socket, and only the environment names a navigator is given
+  (`runfile.childenv`); never the truth's address, the scene or the image socket. The referee counts
+  its connections to the truth as it counts the perception process's (ADR-0022): `runner.json`
+  `mapping_connections {checks, max}`, expected 0, and the official run's `map.mapping_connections`.
+  A process that cannot start refuses the goal `mapper_refused`, with its own last line as the
+  message, and the robot is left with a navigator as for a known map: a goal is never run on a map
+  it has no process for.
+- **The record**: the goal's answer, the official run's `map` and `runner.json` have `map {mode:
+  "live", localisation, mapper {program, version, contract, mapper {command, sha256}}}`
+  (`localisation`: `own_map@1`; `version`: the program's own `hello`; `mapper.command` and its
+  checksum: the mapper behind it).
+- **A real robot is placed by hand and a new map is never a side effect.** While a map is being
+  drawn on a host with no truth, a goal with a `start_pose`, a goal with no `map_mode: live` (which
+  would end the map) and a `runner.place` with a `start_pose` are refused `new_map_not_asked`.
+  `runner.place {new_map: true, start_pose?}` is the one act that begins a new map there: it
+  restarts the navigator and the process and answers `by_hand` with `new_map: true`. `new_map` is
+  true or false (`bad_place` otherwise), and `bad_place` when no map is being drawn. There is no way
+  yet to leave a map on a real robot but a restart of the referee.
+- **`range.view`** (the view socket) adds to `points`: `free`, `low`, `low_clear`, `origin`,
+  `sensor`, `sigma_m` and `field {fov_rad, near_m, far_m}`; see "The launch argument `--view`".
+
 ## 1.16: `budget.usd` and `progress.spend`, what a goal may cost and what it did
 
 Additive, and the runner's alone: no navigator changes. `goal.start`'s `budget` may carry `usd`, the
@@ -669,7 +715,13 @@ profile, in the variant it runs, names the localisation `map_fix@1`, the runner 
 navigator with `--view <socket>`, the host's `<robot>-view.sock`. It answers one method,
 `range.view`: the depth picture as a flat view of distances in the robot's frame, `{status:
 "answer", captured_at_ns, points: [[x, y], ...]}`, or `{status: "unavailable", reason}` with
-`no_camera` or `render_failed`. It never gives a picture: the image socket is held by
+`no_camera` or `render_failed`.
+(1.18) The answer also says what a mapper needs, all additive and none read by `map_fix@1`: `free`
+(end points of the columns whose ray met nothing up to the profile's `range_m`), `low` and
+`low_clear` (what lies lower than the band within 1.8 m, and how far the floor was seen clear in the
+other columns), `origin` [x, y, z], `sensor`, `sigma_m` (when the profile names `noise.range_sd_m`)
+and `field {fov_rad, near_m, far_m}`; `free` and `field` only when the profile names `range_m`.
+It never gives a picture: the image socket is held by
 the perception process and the simulated camera's reader, and never by the navigator (RFC-0053 Q15,
 amended 2026-12-30).
 
