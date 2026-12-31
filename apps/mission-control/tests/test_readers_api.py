@@ -241,12 +241,12 @@ try:
     rt.navigator.pose_at = lambda ns: {"x": 3.0, "y": 1.0, "yaw": math.pi / 2} if ns == 7 else None
     rt.navigator.reply = {"status": "answer", "boxes": [{**BOX, "at": [1.0, 0.5]}, BOX], "captured_at_ns": 7}
     check("a box with a distance has its place in the home, when the robot's own was known at the picture", [q.get("place") for q in call(f"/robots/{NXT}/seen")[1]["boxes"]] == [[2.5, 2.0], None])
-    rt.navigator.reply = {"status": "no_model", "boxes": [], "standing": {"captured_at_ns": 7, "width": 640, "height": 480, "boxes": [{"at": [-0.6, 2.05], "x0": 1}, {"at": [1.0, 0.5], "x0": 2}, {"at": [5.0, 0.5], "x0": 3}]}}
+    rt.navigator.reply = {"status": "unavailable", "boxes": [], "standing": {"captured_at_ns": 7, "width": 640, "height": 480, "boxes": [{"at": [-0.6, 2.05], "x0": 1}, {"at": [1.0, 0.5], "x0": 2}, {"at": [5.0, 0.5], "x0": 3}]}}
     there = call(f"/robots/{NXT}/seen")[1]["standing"]["boxes"]
     check("what stands at a remembered place has that thing's name, and what stands elsewhere has none", [q.get("known") for q in there] == ["red cube", None, None] and there[1]["place"] == [2.5, 2.0], there)
     held, rt.active = rt.active, SimpleNamespace(goal={}, site_id="home", map={"mode": "scene"}, grid=None, grid_at=None)
     rt.navigator.scene_map = lambda: {"resolution_m": 0.5, "origin": [0.0, 0.0], "width": 20, "height": 20, "data": [100 if i == 4 * 20 + 4 else 0 for i in range(400)]}      # one full cell round 2.25, 2.25
-    rt.navigator.reply = {"status": "no_model", "boxes": [], "standing": {"captured_at_ns": 7, "width": 640, "height": 480, "boxes": [{"at": [1.25, 0.75], "x0": 1}, {"at": [1.0, 0.5], "x0": 2}]}}
+    rt.navigator.reply = {"status": "unavailable", "boxes": [], "standing": {"captured_at_ns": 7, "width": 640, "height": 480, "boxes": [{"at": [1.25, 0.75], "x0": 1}, {"at": [1.0, 0.5], "x0": 2}]}}
     left = call(f"/robots/{NXT}/seen")[1]["standing"]["boxes"]
     check("a mark on a wall or furniture of the map the goal was given is left out", [q["x0"] for q in left] == [2], left)
     late = [None, None, {"x": 3.0, "y": 1.0, "yaw": math.pi / 2}]

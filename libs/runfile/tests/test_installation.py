@@ -336,6 +336,9 @@ check("gateway stand_in is false unless the file says true, and a value that is 
       and I.load(write({"installation": 1, "gateway": {**gw, "stand_in": True}}, "gw-s1.json")).gateway.stand_in is True)
 check("gateway free: the aliases said to cost nothing, none unless the file names them", I.load(write({"installation": 1, "gateway": {**gw, "free": ["robot-vlm"]}}, "gw-f1.json")).gateway.free == ("robot-vlm",)
       and I.load(write({"installation": 1, "gateway": gw}, "gw-f0.json")).gateway.free == ())
+check("gateway look_usd_per_day: what the live picture may spend in a day, half a dollar unless the file says",
+      I.load(write({"installation": 1, "gateway": {**gw, "look_usd_per_day": 0}}, "gw-l0.json")).gateway.look_usd_per_day == 0
+      and I.load(write({"installation": 1, "gateway": gw}, "gw-l1.json")).gateway.look_usd_per_day == 0.5)
 check("gateway allow_test_frames true is read", I.load(write({"installation": 1, "gateway": {**gw, "allow_test_frames": True}}, "gw2.json")).gateway.allow_test_frames is True)
 check("gateway absent: None, so the Workshop offers no model", I.load(write({"installation": 1}, "nogw.json")).gateway is None)
 for name, why, said in [("unknown key", {**gw, "key": "sk-x"}, "unknown keys"), ("no key file", {k: v for k, v in gw.items() if k != "key_file"}, "lacks key_file"),
@@ -343,6 +346,7 @@ for name, why, said in [("unknown key", {**gw, "key": "sk-x"}, "unknown keys"), 
                         ("no aliases", {**gw, "aliases": {}}, "gateway.aliases"), ("a convention that is not one", {**gw, "aliases": {"m": "xyz"}}, "gateway.aliases"),
                         ("the old name models", {k: v for k, v in gw.items() if k != "aliases"} | {"models": gw["aliases"]}, "unknown keys"), ("stand_in not a bool", {**gw, "stand_in": "yes"}, "stand_in must be true or false"), ("allow_test_frames not a bool", {**gw, "allow_test_frames": "yes"}, "true or false"),
                         ("free names a model that is not one of its aliases", {**gw, "free": ["robot-x"]}, "gateway.free"), ("free is not a list", {**gw, "free": "robot-vlm"}, "gateway.free"),
+                        ("look_usd_per_day below nothing", {**gw, "look_usd_per_day": -1}, "look_usd_per_day"), ("look_usd_per_day not a number", {**gw, "look_usd_per_day": "1"}, "look_usd_per_day"),
                         ("not an object", "x", "must be an object")]:
     try:
         I.load(write({"installation": 1, "gateway": why}, "bad-gw.json"))
