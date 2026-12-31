@@ -291,11 +291,11 @@ difference is what vision brings. Then two things apart: vision only names what 
 AI also chooses where to look next. The AI proposes a place, and the navigator drives there or
 refuses. It never steers and never overrules a stop.
 
-**Who:** the computer vision session builds steps 0 to 3 and 5. The robotics lab builds step 4
-except the choice of where to go next, which the computer vision session writes as a function of
-its own, after its training goal; its last part is built together. Step 6 is the operator's. Steps
-0 to 3 move no robot, except the simulated one for the recordings. The truth is read by the tests
-and never by the module.
+**Who:** the computer vision session builds all steps (the operator, 2026-12-31); the robotics lab
+reviews, and sees each change to shared driving code before it goes to main. The duck's driving
+stays as it is until its training goal is tested. Step 6 is the operator's. Steps 0 to 3 move no
+robot, except the simulated one for the recordings. The truth is read by the tests and never by
+the module.
 
 ## 8. What could go wrong
 
