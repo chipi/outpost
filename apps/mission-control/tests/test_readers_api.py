@@ -199,7 +199,7 @@ try:
     check("... and, while a goal runs, for what it looks for", asked_for[-1] == ["yellow cube", "red cube"], asked_for[-1])
 
     # ---- a person remembers one of them: its place is the robot's when the picture was taken, and the box's from it --------------------------------------------------------------------------
-    from mission_control.wire import NavigatorClient
+    from mission_control.wire import POSES_KEPT, NavigatorClient
     real = NavigatorClient("127.0.0.1:1")
     answers = iter([(1.0, 2.0, 0.0), (1.0, 2.0, 0.1), (1.0, 2.0, 1.5)])
 
@@ -212,6 +212,24 @@ try:
     (t0, _), (t1, _), (t2, _) = real._poses
     check("where the robot was between two polls, when it turned little", abs(real.pose_at((t0 + t1) // 2)["yaw"] - 0.05) < 0.01 and real.pose_at(t0)["x"] == 1.0, real.pose_at((t0 + t1) // 2))
     check("... not while it turned fast, nor before or after the polls", real.pose_at((t1 + t2) // 2) is None and real.pose_at(t0 - 1) is None and real.pose_at(t2 + 1) is None)
+    # the poll loop adds poses from its own thread while a page asks for one
+    kept, stop, broke = list(real._poses), threading.Event(), []
+    real._poses.extend((k, {"x": 0.0, "y": 0.0, "yaw": 0.0}) for k in range(POSES_KEPT))
+    def adding():
+        while not stop.is_set():
+            real._poses.append((POSES_KEPT, {"x": 0.0, "y": 0.0, "yaw": 0.0}))
+    adder = threading.Thread(target=adding)
+    adder.start()
+    for _ in range(3000):
+        try:
+            real.pose_at(5)
+        except RuntimeError as exc:
+            broke.append(str(exc))
+    stop.set()
+    adder.join()
+    real._poses.clear()
+    real._poses.extend(kept)
+    check("a pose is read while the poll loop adds the next ones", not broke, (len(broke), broke[:1]))
 
     def post(body):
         req = urllib.request.Request(f"{BASE}/robots/{NXT}/seen/remember", json.dumps(body).encode(), {"Content-Type": "application/json"}, method="POST")
@@ -226,7 +244,7 @@ try:
     rt.navigator.reply = {"status": "no_model", "boxes": [], "standing": {"captured_at_ns": 7, "width": 640, "height": 480, "boxes": [{"at": [-0.6, 2.05], "x0": 1}, {"at": [1.0, 0.5], "x0": 2}, {"at": [5.0, 0.5], "x0": 3}]}}
     there = call(f"/robots/{NXT}/seen")[1]["standing"]["boxes"]
     check("what stands at a remembered place has that thing's name, and what stands elsewhere has none", [q.get("known") for q in there] == ["red cube", None, None] and there[1]["place"] == [2.5, 2.0], there)
-    held, rt.active = rt.active, SimpleNamespace(goal={}, site_id="home", map={"mode": "scene"}, grid=None)
+    held, rt.active = rt.active, SimpleNamespace(goal={}, site_id="home", map={"mode": "scene"}, grid=None, grid_at=None)
     rt.navigator.scene_map = lambda: {"resolution_m": 0.5, "origin": [0.0, 0.0], "width": 20, "height": 20, "data": [100 if i == 4 * 20 + 4 else 0 for i in range(400)]}      # one full cell round 2.25, 2.25
     rt.navigator.reply = {"status": "no_model", "boxes": [], "standing": {"captured_at_ns": 7, "width": 640, "height": 480, "boxes": [{"at": [1.25, 0.75], "x0": 1}, {"at": [1.0, 0.5], "x0": 2}]}}
     left = call(f"/robots/{NXT}/seen")[1]["standing"]["boxes"]
@@ -238,6 +256,21 @@ try:
     rt.navigator.pose_at = lambda ns: None
     check("... and one whose place stays unknown is left out, since it may be furniture", call(f"/robots/{NXT}/seen")[1]["standing"]["boxes"] == [])
     rt.navigator.pose_at = was
+    # a map that cannot be had: said once in the run, the marks shown, and asked for again a little later
+    asked_map, good, tick = [], rt.navigator.scene_map, [100.0]
+    def bad_map():
+        asked_map.append(1)
+        raise ValueError("Expecting value: line 1 column 1 (char 0)")
+    rt.navigator.scene_map, rt.active.grid, was_clock, mc.clock = bad_map, None, mc.clock, lambda: tick[0]
+    said, mc._decision = [], lambda rt, text, data: said.append(text)
+    got = [call(f"/robots/{NXT}/seen") for _ in range(3)]
+    check("a scene map that cannot be read is no failure of the page's call: the marks are shown, it is said once, and not asked for at every call",
+          all(st == 200 and len(b["standing"]["boxes"]) == 2 for st, b in got) and len(asked_map) == 1 and len(said) == 1 and "map" in said[0], (got[0], asked_map, said))
+    tick[0] += 11
+    rt.navigator.scene_map = good
+    check("... and once it can be had, it is used", [q["x0"] for q in call(f"/robots/{NXT}/seen")[1]["standing"]["boxes"]] == [2] and len(said) == 1, said)
+    del mc._decision
+    mc.clock = was_clock
     rt.active = held
     rt.navigator.reply = {"status": "answer", "boxes": [{**BOX, "at": [1.0, 0.5]}, BOX], "captured_at_ns": 8}
     check("a box has no place when the robot's own was not known", all("place" not in q for q in call(f"/robots/{NXT}/seen")[1]["boxes"]))
