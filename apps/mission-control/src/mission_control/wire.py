@@ -308,8 +308,9 @@ class NavigatorClient:
     def pose_at(self, wall_ns: int) -> dict | None:
         """Where the navigator believed the robot stood at `wall_ns`, between the two answers of `goal.status` around it: {x, y, yaw} in the site frame. None when no goal ran then, when the two are
         more than a second apart, or when the robot moved so much between them that a thing it saw would be put in the wrong place."""
-        before = next((p for p in reversed(self._poses) if p[0] <= wall_ns), None)
-        after = next((p for p in self._poses if p[0] >= wall_ns), None)
+        poses = list(self._poses)       # the poll loop adds to it from its own thread
+        before = next((p for p in reversed(poses) if p[0] <= wall_ns), None)
+        after = next((p for p in poses if p[0] >= wall_ns), None)
         if before is None or after is None or after[0] - before[0] > 1e9:
             return None
         (t0, a), (t1, b) = before, after
