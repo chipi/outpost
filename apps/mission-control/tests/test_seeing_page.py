@@ -191,13 +191,18 @@ try:
         mc.robot(NXT).cfg.error_budget = BUDGET
         mc.robot(NXT).navigator.pose_at = lambda ns: {"x": 1.0, "y": 1.0, "yaw": 0.0}
         page.fill(".see-pop input", "Tea cup")
+        n = asks()
+        page.wait_for_function("(n) => __seen.asks >= n + 2", arg=n)        # the model answers again, with a newer picture, while the window is open
         page.click(".see-pop button[type=submit]")
         page.wait_for_function("!document.querySelector('.see-pop')")
         kept = [(o["note"]["is"]["value"], o["x"], o["y"]) for o in mc.sites.objects("home") if o["kind"] == "mug"]
         check("... and with a place known it is remembered under the name that was given", kept == [("Tea cup", 2.2, 1.1)], kept)
+        answers({"status": "answer", "model": "m", "width": 1, "height": 1, "boxes": []})
+        page.wait_for_function(f"document.querySelectorAll('{LAYER}').length === 0")
+        check("... and a newer picture of it, taken meanwhile, does not offer it again", page.locator(".see-past").is_hidden(), page.locator(".see-past").inner_text())
         # a thing whose place is known stays in the list after it left the view
         PAST = "#rp-camera .see-past .see-row"
-        answers({"status": "answer", "model": "m", "width": 1, "height": 1, "boxes": [{**BOX, "label": "teddy", "at": [1.2, 0.1], "place": [2.2, 1.1]}, {**BOX, "label": "book", "x0": 0.1, "x1": 0.3}]})
+        answers({"status": "answer", "model": "m", "width": 1, "height": 1, "boxes": [{**BOX, "label": "teddy", "at": [2.0, -0.5], "place": [3.0, 0.5]}, {**BOX, "label": "book", "x0": 0.1, "x1": 0.3}]})
         page.wait_for_function(f"[...document.querySelectorAll('{LAYER}')].some((e) => e.textContent.startsWith('Teddy'))")
         check("what is in view is not in Just seen", page.locator(".see-past").is_hidden())
         answers({"status": "answer", "model": "m", "width": 1, "height": 1, "boxes": []})
@@ -213,7 +218,7 @@ try:
         page.click(".see-pop button[type=submit]")
         page.wait_for_function("!document.querySelector('.see-pop') && document.querySelector('.see-past').hidden")
         kept = [(o["note"]["is"]["value"], o["x"], o["y"]) for o in mc.sites.objects("home") if o["kind"] == "teddy"]
-        check("... and remembers it where it stood, and it leaves the list", kept == [("Bear", 2.2, 1.1)], kept)
+        check("... and remembers it where it stood, and it leaves the list", kept == [("Bear", 3.0, 0.5)], kept)
         # the model's picture is seldom one that came here (two a second do): the nearest is shown
         answers({"status": "answer", "model": "m", "width": 1, "height": 1, "ahead": 0.2, "boxes": [{**BOX, "label": "kite", "at": [2.0, 0.1], "place": [4.0, 4.0]}]})
         page.wait_for_function("__seen.doc.ahead && document.querySelector('.see-side').textContent.includes('Kite')")
@@ -229,6 +234,8 @@ try:
         page.click(".see-box[data-see=new]")
         check("a thing seen while the robot's place is not known says so at once, and asks for no name", "during a mission" in page.locator(".see-pop").inner_text() and not page.locator(".see-pop input").count(), page.locator(".see-pop").inner_text())
         page.keyboard.press("Escape")
+        answers({"status": "answer", "model": "m", "width": 1, "height": 1, "boxes": []})
+        page.wait_for_function(f"document.querySelectorAll('{LAYER}').length === 0")
         # what stands there and nobody named: no model is needed for it
         STANDS = {"distance_m": 1.4, "at": [1.5, -0.2], "place": [2.5, 0.8], "wide_m": 0.1, "high_m": 0.1, "y0": 0.4, "y1": 0.6}
         standing = lambda *b: answers({"status": "no_model", "boxes": [], "standing": {"width": 1, "height": 1, "boxes": list(b)}})
