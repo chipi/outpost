@@ -94,12 +94,12 @@ export function mount(box, viewer, { h, things, ask = null, remember = null, pag
     const button = (text, props = {}) => h("button", { type: "button", class: "btn", ...props }, text), shut = button("Close", { onclick: close });
     const el = h("div", { class: "see-pop", role: "dialog", "aria-label": r.state === "unknown" ? "What is this?" : r.name, "data-see": r.state, onkeydown: (e) => { if (e.key === "Escape") close(); } }, h("h4", null, r.state === "unknown" ? "What is this?" : r.name));
     if (r.past) { r.cut.setAttribute("aria-hidden", "true"); el.classList.add("past"); el.prepend(r.cut); }
-    const able = r.state !== "known" && remember && r.at && r.captured_at_ns;
-    if (!able) el.append(h("p", null, r.state === "known" ? `${r.says}.` : "Recognised, but not in this home's memory yet. It has no distance here, so it cannot be remembered from this picture."),
+    const able = r.state !== "known" && remember && r.at && r.place && r.captured_at_ns, what = r.state === "unknown" ? "Something stands here, and nobody has named it." : "Recognised, but not in this home's memory yet.";
+    if (!able) el.append(h("p", null, r.state === "known" ? `${r.says}.` : `${what} ${r.at ? "It can be remembered during a mission: the robot knows then where it is." : "It has no distance here, so it cannot be remembered from this picture."}`),
       h("div", { class: "row" }, r.state === "known" && page ? h("a", { class: "btn", href: page() }, "What the robot knows") : null, shut));
     else {
       const field = h("input", { type: "text", value: r.state === "unknown" ? "" : r.name, placeholder: "Type a name", maxlength: 40, "aria-label": "What is it?", required: true }), wrong = h("p", { class: "see-wrong", role: "alert", hidden: true }), go = button("Remember it", { type: "submit", class: "btn primary" });
-      el.append(h("p", null, r.state === "unknown" ? "Something stands here, and nobody has named it." : r.past ? `Seen ${ago(r)}, ${r.distance_m.toFixed(1)} m from the robot. Change the name if it is something else.` : "Recognised, but not in this home's memory yet. Change the name if it is something else."), h("form", { onsubmit: async (e) => {
+      el.append(h("p", null, r.state === "unknown" ? what : r.past ? `Seen ${ago(r)}, ${r.distance_m.toFixed(1)} m from the robot. Change the name if it is something else.` : `${what} Change the name if it is something else.`), h("form", { onsubmit: async (e) => {
         e.preventDefault();
         go.disabled = true;
         wrong.hidden = true;
