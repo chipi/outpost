@@ -758,6 +758,29 @@ own turns on the spot (`pivot` on), `lateral` and `floor` off.
   rules' drives. Most dips under 0.2 are a single tick and do no harm.
 - The touch and the "no room to turn" are one drive each: too few to train for.
 
+**The lift of slow speeds, driven (2026-12-31, 188 drives, none unsound; the rule was written before
+any drive): kept for learned drivers.** The old model M2a with its option `floor` off and on: a
+forward speed it asks for between 0 and 0.2 m/s goes to the legs as 0.2. The 17 rooms and v1's 30,
+twice a side.
+
+| | Off | On |
+| --- | --- | --- |
+| Seconds spent asking for a speed the duck cannot walk | 72, in 50 of 94 drives | 0 |
+| Arrived, all 94 | 92 | 93 |
+| Arrived in the 17 rooms, 34 | 32 | 33 |
+| Arrived in v1's rooms, 60 | 60 | 60 |
+| Touches or falls | 0 | 0 |
+| Stops for an obstacle | 5 | 8 |
+
+- **A gain in arrivals is not shown.** No drive marched on the spot to its end on either side, the
+  two rooms the fault was found in included: it is rarer than B0's 2 in 30 made it look.
+- **The three that did not arrive are not the driver's:** two "no room to turn" (ch26-s3, ch25-s2)
+  and one "15 s without getting closer" on a changed route (ch26-s3), as in B0.
+- The time to the goal: 0.5 s longer in the middle of 91 pairs, not a test.
+- **What follows for the training:** the same lift inside it, so that the model learns with the
+  speeds the legs really get. Not to be expected from it: more arrivals. In the known rooms no kind
+  of failure is left that is the driver's own.
+
 **So the candidate for B2 is the slow speed, and it is tested without training first.** The option
 `floor` lifts a forward speed between 0 and 0.2 to 0.2 on its way to the legs. November's review
 held it back because it latched: the model went on from the lifted speed and could never slow to a
