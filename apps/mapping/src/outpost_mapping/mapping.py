@@ -59,6 +59,10 @@ class Mapping:
     def view(self, v: View) -> None:
         self._put(("view", v))
 
+    def gone(self, why: str) -> None:
+        """What the map is drawn from will never come: `lost`, with the reason, for good."""
+        self._work.put(("gone", why))
+
     def _put(self, item) -> None:
         try:
             self._work.put_nowait(item)
@@ -78,7 +82,9 @@ class Mapping:
                     item["done"].set()
                 continue
             try:
-                if kind == "moved":
+                if kind == "gone":
+                    self._end(item)
+                elif kind == "moved":
                     self._do_moved(item)
                 elif kind == "view":
                     self._pending = [*self._pending, item][-HOLD_VIEWS:]

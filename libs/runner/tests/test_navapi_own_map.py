@@ -204,6 +204,7 @@ navapi.subprocess.Popen = popen
 mapperproc.Mapper.stop = mapper_stop
 navapi.CameraServer, navapi.Sampler, navapi.TruthGuard, navapi.TruthCopy = Camera, Sampler, Guard, copy
 navapi.NavRunner.api, navapi.NavRunner._connect = api, lambda self: None
+navapi.NavRunner._stood = lambda self, clock=None: (0, (0.0, 2.3, 1.5708), 0.0, None, 0.0)      # the referee's one read of the truth (its port here accepts and never answers)
 navapi.GoalWatch.start = lambda self: self
 os.environ[installation.ENV] = str(tmp / "installation-missing.json")
 robots._resolved.clear()
@@ -304,6 +305,7 @@ try:
     sent = started()[-1]
     check("the navigator is never told `map_mode`, and no `map` is given it: it draws its own", "map_mode" not in sent and "map" not in sent, sent)
     rec = r.goal.map_record
+    check("where the simulated robot stood when its map began is in the record, for who lays the map on the home; the navigator is not told", rec.get("start") == [0.0, 2.3, 1.5708] and "start" not in json.dumps(sent), (rec, sent))
     check("the run records the localisation and the mapper: mode live, own_map@1, the program, its version from its hello, the mapper's command and checksum",
           rec["mode"] == "live" and rec["localisation"] == "own_map@1" and rec["mapper"]["program"] == str(STANDIN) and rec["mapper"]["version"] == "9.9.9"
           and rec["mapper"]["mapper"]["command"] == str(FAKE_MAPPER) and rec["mapper"]["mapper"]["sha256"].startswith("sha256:"), rec)
@@ -323,6 +325,11 @@ try:
           r.goal.mapping_route == {"checks": 1, "max": 0} and r.goal.summary()["mapping_connections"] == {"checks": 1, "max": 0}, r.goal.mapping_route)
     r.goal.finish()
     check("B1: the official run's `map` says it again at the run's end, with the count", made["finish"][-1].get("amend_run", {}).get("map", {}).get("mapping_connections") == {"checks": 1, "max": 0}, made["finish"])
+
+    # a start pose is the simulator's: a robot that does not know the home is never told where in it it stands
+    r.goal = None
+    reply = r.call("goal.start", {**LIVE, "start_pose": POINT["start_pose"]})
+    check("a `live` goal with a start pose is taken, and the navigator is given no start pose (it refused one: the first drive in the simulator)", "run_key" in reply and "start_pose" not in started()[-1], (reply, started()[-1]))
 
     # between goals: no start pose, the process lives on
     pid = r.mapper.pid

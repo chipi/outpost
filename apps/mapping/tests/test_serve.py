@@ -17,8 +17,9 @@ MAPPER = [sys.executable, str(STANDIN)]
 programs = []
 
 
-def stand(name, mapper_args=(), profile_path=None, extra=("--sensor", "lidar"), views=True):
+def stand(name, mapper_args=(), profile_path=None, extra=("--sensor", "lidar"), views=True, refuses=False):
     robot, view = RobotServer(tmp / f"{name}-r.sock"), ViewServer(tmp / f"{name}-v.sock")
+    robot.refuses = refuses
     log = tmp / f"{name}.log"
     prog = Program(tmp, profile_path or profile, robot, view, [*MAPPER, str(log), *mapper_args], extra, name=name)
     programs.append(prog)
@@ -39,12 +40,13 @@ def views_answered(prog, n):
 # ---- the happy way ----------------------------------------------------------------------------------------------------------------------
 robot, view, log, prog = stand("a")
 check("it starts: its socket is there", prog.wait_ready(), prog.err())
-check("it asks the robot to subscribe, at the profile's rate", robot.wait_subscribed() and robot.asked == [{"hz": 10.0}], robot.asked)
+check("it asks the robot to subscribe, at the profile's rate", robot.wait_subscribed() and robot.asked == [{"hz": 10}] and isinstance(robot.asked[0]["hz"], int), robot.asked)
 hello = prog.ask("hello")
 check("hello names the program, its contract and the two methods", hello["name"] == "outpost-mapping" and hello["contract"] == 1 and hello["methods"] == ["map.status", "map.grid"], hello)
 st = prog.ask("map.status")
 check("before a view the state is unsure and has no pose", st["state"]["state"] == "unsure" and st["state"]["pose"] is None, st["state"])
 feed(robot, 10)
+wait_for(lambda: prog.ask("map.status")["counts"]["moved"] == 10)
 view.answer = view_answer(T0 + int(0.5 * S), [(1.0, 0.2), (1.1, 0.1)])
 check("a view is answered", views_answered(prog, 1), prog.ask("map.status"))
 time.sleep(0.5)
@@ -138,6 +140,12 @@ prog.stop()
 robot.close(), view.close()
 
 # ---- what is refused at start ---------------------------------------------------------------------------------------------------------------------
+# a robot that refuses to give its odometry (the first drive in the simulator stood still for it, and nothing said why)
+robot, view, log, prog = stand("refused", refuses=True)
+said = prog.wait_ready() and wait_for(lambda: (q := prog.ask("map.status"))["state"]["state"] == "lost" and q, 5)
+check("a robot that refuses its odometry makes the state lost for good, with the robot's own reason, on the socket and in the log",
+      bool(said) and "refused its odometry: hz must be" in said["state"]["why"] and said["mapper"]["ended"] and "refused its odometry" in prog.err(), said or prog.err())
+
 robot, view, log, prog = stand("e", profile_path=write_profile(tmp / "noodo.json", odometry={"turn_per_s": 0.001}))
 code = prog.exit_code()
 check("a profile without the wheels' faults: exit 2, one line naming every key, no socket, the mapper never started",

@@ -30,7 +30,13 @@ class Odometry:
                     self.failed = f"a robot.state that is not odometry: {type(exc).__name__}: {exc}"
                     say(self.failed)
 
-        self.stream = jsonrpc.Stream(path, "robot.subscribe", {"hz": hz}, "robot.state", on_state)
+        def on_refused(why):
+            self.failed = f"the robot refused its odometry: {why}"
+            say(self.failed)
+            mapping.gone(self.failed)
+
+        # a robot takes a whole number of states a second, and refuses any other
+        self.stream = jsonrpc.Stream(path, "robot.subscribe", {"hz": max(1, int(hz))}, "robot.state", on_state, on_refused=on_refused)
 
     def close(self) -> None:
         self.stream.close()

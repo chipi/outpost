@@ -564,6 +564,7 @@ class NavRunner:
         self._place_lock = threading.Lock()
         self.live = False               # the navigator runs on a map the robot draws itself, with the mapping process beside it (RFC-0069); a goal's `map_mode: live` begins it
         self.mapper: mapperproc.Mapper | None = None
+        self.map_start: list | None = None      # where a simulated robot stood when its map began
         self.map_sock = self.dir / "map.sock"
         self.log = open(self.out / "navigator.log", "a")
         self.proc = None
@@ -623,6 +624,8 @@ class NavRunner:
         except Exception as exc:        # noqa: BLE001 - a profile or a host that cannot name what the process needs: said as the process's own refusal
             raise mapperproc.MapperRefused(f"{type(exc).__name__}: {exc}") from None
         self.mapper = mapperproc.Mapper(cmd, self.map_sock, self.out / "mapping.log", env).start()
+        stood = self._stood() if self.has_truth else None       # the referee's read, for its record alone: where the map's frame lies in the home
+        self.map_start = [round(float(v), 4) for v in stood[1]] if stood else None
 
     def _stop_mapper(self) -> None:
         if self.mapper is not None:
@@ -779,8 +782,8 @@ class NavRunner:
         evaluator = robots.read_profile(registry.profile_file(self.robot_name), self.variant)   # errors are the caller's answer, never an exit
         map_record = None
         if want_live:           # no map is given: the navigator draws its own with the mapping process, and the run says what localisation and what mapper drew it (contract 1.18)
-            p = {k: v for k, v in p.items() if k != "map_mode"}
-            map_record = {"mode": scenemode.LIVE, "localisation": robots.localisation_used(self.variant, self.robot_name, live=True), "mapper": self.mapper.record()}
+            p = {k: v for k, v in p.items() if k not in ("map_mode", "start_pose")}       # nor where it stands in a home it does not know (ADR-0022): a start pose is the simulator's
+            map_record = {"mode": scenemode.LIVE, "start": self.map_start, "localisation": robots.localisation_used(self.variant, self.robot_name, live=True), "mapper": self.mapper.record()}
         elif p.get("map_mode") is not None:       # `scene` (refusal passed it): the runner converts the scene, the navigator is handed a file (RFC-0040 3.5)
             try:
                 p, map_record = scenemode.hand_over(p, self.scene, self.evaluator_scene["checksum"], evaluator, self.out / "scene-maps")

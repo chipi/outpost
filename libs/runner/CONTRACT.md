@@ -671,9 +671,14 @@ is not in this tree.
   message, and the robot is left with a navigator as for a known map: a goal is never run on a map
   it has no process for.
 - **The record**: the goal's answer, the official run's `map` and `runner.json` have `map {mode:
-  "live", localisation, mapper {program, version, contract, mapper {command, sha256}}}`
+  "live", start, localisation, mapper {program, version, contract, mapper {command, sha256}}}`
   (`localisation`: `own_map@1`; `version`: the program's own `hello`; `mapper.command` and its
   checksum: the mapper behind it).
+- **A `start_pose` is the simulator's, never the robot's.** A robot that draws its own map does
+  not know where in the home it stands, so the runner takes `start_pose` off a `live` goal before
+  it hands it to the navigator, and the answer has no `placed`. `map.start` in the record is where
+  a simulated robot stood when its map began, read by the referee: with it the map can be laid on
+  the home afterwards. It is null on a real robot.
 - **A real robot is placed by hand and a new map is never a side effect.** While a map is being
   drawn on a host with no truth, a goal with a `start_pose`, a goal with no `map_mode: live` (which
   would end the map) and a `runner.place` with a `start_pose` are refused `new_map_not_asked`.

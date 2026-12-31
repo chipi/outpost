@@ -57,17 +57,19 @@ class RobotServer:
     """`robot.subscribe` on a Unix socket; `push` sends a `robot.state` to every subscriber."""
 
     def __init__(self, path):
-        self.path, self.subscribers, self.lock, self.asked = Path(path), [], threading.Lock(), []
+        self.path, self.subscribers, self.lock, self.asked, self.refuses = Path(path), [], threading.Lock(), [], False
         robot = self
 
         class Handler(socketserver.StreamRequestHandler):
             def handle(self):
                 for line in self.rfile:
                     req = json.loads(line)
+                    hz = (req.get("params") or {}).get("hz", 10)
+                    refused = req["method"] == "robot.subscribe" and (robot.refuses or isinstance(hz, bool) or not isinstance(hz, int) or hz < 1)       # as the robots' own programs answer
                     with robot.lock:
-                        self.wfile.write((json.dumps({"jsonrpc": "2.0", "id": req["id"], "result": {}}) + "\n").encode())
+                        self.wfile.write((json.dumps({"jsonrpc": "2.0", "id": req["id"], **({"error": {"code": -32000, "message": "hz must be a whole number, 1 or more"}} if refused else {"result": {}})}) + "\n").encode())
                         self.wfile.flush()
-                        if req["method"] == "robot.subscribe":
+                        if req["method"] == "robot.subscribe" and not refused:
                             robot.asked.append(req.get("params"))
                             robot.subscribers.append(self.wfile)
 
