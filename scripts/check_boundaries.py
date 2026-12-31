@@ -57,6 +57,7 @@ MODULES = {
     "navcore": "navcore",
     "outpost_connect": "outpost_connect",
     "worldmodel": "worldmodel",
+    "slam": "slam",
     "outpost_host": "outpost_host",
     "observatory": "observatory",
     "mission_control": "mission_control",
@@ -98,6 +99,7 @@ ALLOWED = {
     # the LEGO connector (RFC-0038 section 3.4): the run format's dead-reckoning and JSON-RPC, the gate's protocol; no robot, no navigator
     "outpost_connect": {"runfile", "robotgate"},
     "worldmodel": set(),
+    "slam": set(),
     "outpost_host": {"runfile"},       # the host service reads the installation, the registry and the scene (ADR-0040 decision 11); never the runner or a robot
     # `learning` (RFC-0057, the operator's go 2026-12-26): `outpost-runner model import --bundle` is the import's one route, bound to the CLI in steps 1 and 2; Mission Control gained it with its ledger in step 4
     "outpost_runner": {"runfile", "robotgate", "worldmodel", "outpost_host", "learning"},
