@@ -79,3 +79,28 @@ What is left (4 to 5 cm, up to 12) grows with the run, and on a real robot the g
 lasting answer is to correct the position against the known walls. The kit has a lidar in its
 profile and in the simulator, which the navigator does not read and the gate does not serve. That is
 a design of its own, not written.
+
+## Right turns put right (2026-12-31)
+
+The simulated gyro reads a right turn 2.5 % short (`cw_under`).
+`localisation.odometry.gyro_cw_short` (0.02, the simulator's variant of the camera robot only, the
+operator's go of 2026-12-31) puts it back in the connector. Four routes a side,
+`apps/mission-control/tests/sim_route.py`: eight goals through the six rooms of
+`scenes/apartment`, map known, 8 s of standing before each goal, the same code on both sides, the
+rule written first.
+
+| | Without | With |
+| --- | --- | --- |
+| Goals reached | 32 of 32 | 32 of 32 |
+| Contacts | 0 | 0 |
+| Heading of wheels and gyro alone, off at the end, degrees | 26 to 33 | 2 to 4 |
+| Belief on the known map, 95th percentile (median of four), degrees and cm | 4.2, 8.3 | 3.7, 7.6 |
+
+**What it does not show:** the fault is one we set, so this says that the correction works, not
+that 0.02 is a real gyro's. The real robot's is not measured. **Found on the way:** on a trial
+without the stands the heading ended 68 degrees off with the correction on, 75 of it the drift in
+time: the robot learns its drift only while it stands. On a known map that did no harm (8 of 8
+goals); a robot that draws its own map has to stop now and then. The rule was changed for this
+after the trial and before the first counted route: it judges the share of right turns missed,
+fitted beside the drift (median 4.2 % without, 1.9 % with; the fit takes some of the drift for
+turns, so the difference counts and not the numbers).

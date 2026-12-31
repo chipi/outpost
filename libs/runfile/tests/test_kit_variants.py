@@ -26,7 +26,9 @@ SEES = {"footprint.standoff_m": 0.25, "locomotion.step_over_m": 0.01, "looking.f
         # the operator's go of 2026-12-29, in the simulator only: a gentle start, a brake before the goal, and nearer to it before it counts as reached
         "locomotion.accel_mps2": 1.0, "locomotion.brake_mps2": 1.0, "locomotion.goal_tol_m": 0.08,
         # the operator's go of 2026-12-30, in the simulator only: with its wheels still it does not turn, and with no room to turn it backs over the ground just driven
-        "localisation.odometry.gyro_rest_deg_s": 1.5, "locomotion.back.retrace_m": 0.4, "locomotion.back.retrace_mps": 0.1}
+        "localisation.odometry.gyro_rest_deg_s": 1.5, "locomotion.back.retrace_m": 0.4, "locomotion.back.retrace_mps": 0.1,
+        # the operator's go of 2026-12-31, in the simulator only: what its gyro leaves out of a right turn is put back
+        "localisation.odometry.gyro_cw_short": 0.02}
 SEES_PLUGIN = {"localisation": "map_fix@1"}        # its position is put right on the known map by its depth camera, in the simulator only (the operator's go of 2026-12-29); every other plugin is the body's
 SEES_DRIFT = {"drift_deg_s": 0.5, "cw_under": 0.025}      # its simulated gyro errs as a real one was measured to (the operator's go of 2026-12-30); the kit's alone, for its camera puts it right
 SEES_GOALS = ("go_to_object", "go_to_area")     # the second by the same go

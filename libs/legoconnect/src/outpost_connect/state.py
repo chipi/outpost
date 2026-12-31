@@ -102,17 +102,33 @@ class GyroRest:
             self.drift += (stood / self._learnt if stood < self._learnt else 1.0) * ((angle - start) / stood - self.drift)
 
 
+class ShortTurns:
+    """A gyro that reads a clockwise turn short by the share `short` of it: what is missing is put back. A change within one step of the gyro's reading is
+    not yet a turn: the angle comes in whole degrees, and the steps of a straight drive would add up to one that was never made."""
+
+    def __init__(self, short: float):
+        self._more = 1.0 / (1.0 - short) - 1.0
+        self._over = 0.0                    # degrees clockwise of the last left-most heading, up to STEP_DEG: the play
+
+    def whole(self, turned: float) -> float:
+        """The degrees really turned, clockwise positive, when the gyro says `turned`."""
+        at = max(0.0, self._over + turned)
+        self._over = min(at, STEP_DEG)
+        return turned + self._more * (at - self._over)
+
+
 class GyroOdometry(nxt_run.Odometry):
     """The tachos' distance along a heading the gyro gives: the gyro's change since the last sample, reversed (its angle counts clockwise), is the
     yaw turned. A sample with no gyro reading, or the first after a gap in them, turns by the tachos' own difference: the gyro's angle across
     a gap is not a turn the robot made while it was unseen.
 
     `slip` (the profile's localisation.odometry.turn_slip_m_per_rad, 0 when it names none): the metres the robot is carried backwards for each radian
-    it turns, either way, which the tachos do not count. It is taken off the distance only while a wheel turns: the gyro's noise at a stand is no turn."""
+    it turns, either way, which the tachos do not count. It is taken off the distance only while a wheel turns: the gyro's noise at a stand is no turn.
+    `cw_short` (localisation.odometry.gyro_cw_short): the share of a clockwise turn the gyro does not report."""
 
-    def __init__(self, g, slip: float = 0.0, rest_deg_s: float | None = None):
+    def __init__(self, g, slip: float = 0.0, rest_deg_s: float | None = None, cw_short: float = 0.0):
         super().__init__(g)
-        self._angle, self._slip, self._rest = None, slip, GyroRest(rest_deg_s)
+        self._angle, self._slip, self._rest, self._short = None, slip, GyroRest(rest_deg_s), ShortTurns(cw_short)
 
     def step(self, tacho: dict, angle=None, t: float = 0.0) -> tuple:
         g = self.g
@@ -123,7 +139,7 @@ class GyroOdometry(nxt_run.Odometry):
             dl = (cur[0] - self.last[0]) * (-1 if g.invert_left else 1) * self.m_per_deg
             dr = (cur[1] - self.last[1]) * (-1 if g.invert_right else 1) * self.m_per_deg
             if angle is not None and self._angle is not None:
-                dyaw = -math.radians(self._rest.turned(angle, self._angle, bool(dl or dr), t))
+                dyaw = -math.radians(self._short.whole(self._rest.turned(angle, self._angle, bool(dl or dr), t)))
             else:
                 dyaw = (dr - dl) / g.track_width_m
                 self._rest.gap()
@@ -160,7 +176,7 @@ class StateBuilder:
     def _new_odometry(self) -> None:
         s = self.settings
         g = nxt_run.Geometry(s.sprocket_diameter_m, s.track_width_m, s.left, s.right, s.invert_left, s.invert_right, "connector settings")
-        self.odom = GyroOdometry(g, s.turn_slip_m_per_rad, s.gyro_rest_deg_s) if s.gyro else nxt_run.Odometry(g)
+        self.odom = GyroOdometry(g, s.turn_slip_m_per_rad, s.gyro_rest_deg_s, s.gyro_cw_short) if s.gyro else nxt_run.Odometry(g)
 
     def _ports(self, gate: dict) -> None:
         """The ports are the gate's own when it says them (`motors`, the EV3's and nxt-web's status): the odometry reads its tachos by port, and
