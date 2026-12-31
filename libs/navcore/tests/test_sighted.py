@@ -9,8 +9,9 @@ import types
 from navcore.grid import CostGrid, plan
 from navcore.navigator import Navigator
 from navcore.perception import Intake, PoseTrail, look
+from navcore.server import GoalRun
 from worldmodel.objects import Limits
-from worldmodel.semantic_map import SemanticMap
+from worldmodel.semantic_map import SemanticMap, Tracked
 
 from support import check, finish
 
@@ -104,4 +105,15 @@ nav = robot(sighted=False)
 picture(nav, (0.4, 1.0, 0.0), CUBE)
 check("a navigator that reads no answers of a model plans as before", nearest(nav) < 0.06 and not nav.semantic_points(), nearest(nav))
 
+# what Mission Control is told: a thing found not to be there is news, though it was seen no more often and has not moved
+told = GoalRun.__new__(GoalRun)
+told.nav, told.seed_ids, told.kinds, told._lock, told.decisions, told.anomalies = types.SimpleNamespace(semantic=SemanticMap({"ball": {}}, limits=LIMITS), _sem_lock=threading.Lock()), {}, {}, threading.Lock(), [], []
+told.state = told.reason = told.result = told.broken = told.run_key = None
+told._progress = dict
+told.nav.semantic.objects.append(Tracked("ball_1", "ball", 1.0, 1.0, []))
+first = told.snapshot()
+check("the same map is not sent twice", told.snapshot(objects_since=first["objects_v"])["objects"] is None)
+told.nav.semantic.drop("ball_1")
+again = told.snapshot(objects_since=first["objects_v"])["objects"]
+check("a guess the robot ruled out is told, as gone", again is not None and again[0]["gone"] is True, again)
 finish("SIGHTED")

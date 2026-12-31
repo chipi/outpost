@@ -459,7 +459,7 @@ class GoalRun:
 
     def snapshot(self, decisions_since: int = 0, objects_since: int = -1, anomalies_since: int = 0) -> dict:
         objs = self._objects()
-        version = hash(json.dumps([(o["id"], o["n"], o["confirmed"], round(o["x"], 1), round(o["y"], 1)) for o in objs])) & 0xFFFFFFF
+        version = hash(json.dumps([(o["id"], o["n"], o["confirmed"], o["gone"], round(o["x"], 1), round(o["y"], 1)) for o in objs])) & 0xFFFFFFF
         with self._lock:
             decisions = self.decisions[decisions_since:]
             n = len(self.decisions)

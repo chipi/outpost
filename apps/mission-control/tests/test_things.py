@@ -66,6 +66,33 @@ check("said to be two, they are not asked about again", [o["maybe_same"] for o i
 sites.same("home", "obj-1", "obj-2", True)
 check("... and can still be said to be one", ids() == ["obj-2", "obj-3", "obj-4"])
 
+# --- a guess the robot ruled out itself --------------------------------------------------------------
+guess = {}
+told = lambda n, gone: [{"id": "g", "kind": "ball", "x": -3.0, "y": -3.0, "n": n, "confirmed": n >= 3 and not gone, "gone": gone}]
+report = lambda n, gone, run: sites.merge_run_objects("home", told(n, gone), "cam", run, BUDGET)
+report(1, False, guess)
+ball = next(o["id"] for o in sites.objects("home") if o["kind"] == "ball")
+sites._say("home", ball, "picture", {"sha256": "0" * 64, "px": 9}, by="camera")        # the camera's own picture is nobody's word
+said = report(1, True, guess)
+check("a guess the robot went to and ruled out is hidden, and it says that the robot did it", ball not in ids() and thing(ball)["forgotten"] and thing(ball)["forgotten_by"] == "robot" and said == [("forgotten", ball)], said)
+sites.remember("home", ball)
+report(1, True, guess)
+check("a person who takes it back is not overruled by the same report coming again", ball in ids())
+report(1, True, {})
+check("... another drive that rules it out hides it again", ball not in ids())
+report(2, False, guess)
+check("seen again, it is back", ball in ids() and thing(ball)["forgotten_by"] is None)
+sites.note("home", ball, {"is": "Red ball"})
+report(2, True, {})
+check("one a person said something of stays", ball in ids())
+report(4, False, guess)
+report(4, True, guess)
+check("a thing that was sure once stays: that is another question", ball in ids() and thing(ball)["confirmed"])
+before = len(sites.objects("home")) + len(sites.forgotten("home"))
+sites.merge_run_objects("home", [{"id": "z", "kind": "cone", "x": 4.0, "y": 4.0, "n": 1, "confirmed": False, "gone": True}], "cam", {}, BUDGET)
+check("one that was ruled out before it was ever told is not written down", len(sites.objects("home")) + len(sites.forgotten("home")) == before)
+sites.forget("home", ball, forever=True)
+
 # --- a person's word ----------------------------------------------------------------------------------
 sites.note("home", "obj-4", {"is": "Mug", "colour": "red", "moves": False})
 n = thing("obj-4")
