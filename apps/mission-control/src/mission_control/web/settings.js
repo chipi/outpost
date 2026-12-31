@@ -294,11 +294,12 @@ function calPaint(force) {
     run && !live && run.reason ? h("div", { class: "sterr", id: "cal-reason" }, `${CAL_PHASE[phase] || phase}: ${run.reason}`) : null,
     h("div", { class: "stform" }, CAL_FIELDS[p.id].map(([key, label, unit, attrs]) => field(key, label, unit, attrs(p)))),
     res, tape,
-    run && run.plausible === false ? h("div", { class: "sterr", id: "cal-implausible" }, `${run.value} is outside ${run.bounds[0]} to ${run.bounds[1]}: ${run.measured?.right ? "nothing to correct, or not the wall it began at" : "the robot was probably blocked or the tape misread"}. Run it again.`) : null,
+    run && run.plausible === false ? h("div", { class: "sterr", id: "cal-implausible" }, `${run.value} is outside ${run.bounds[0]} to ${run.bounds[1]}: ${run.measured?.right ? "it may have ended at another wall than it began at" : "the robot was probably blocked or the tape misread"}. Run it again.`) : null,
     writes ? [h("div", { class: "dim" }, phase === "kept" ? `Kept as version ${run.kept.version}. It changed:` : "Keeping it changes:"), writes] : null));
   const n = d.writable ? stNext() : null;
   setKids($("cal-foot"),
     h("span", { id: "cal-note", class: "note" }, phase === "measured" ? (d.writable ? run.measured?.right ? `Kept as version ${n}. It applies when the robot is next started.` : `Kept as version ${n}. It applies from the next goal, never during one.` : `Cannot be kept here: ${d.why_not}`) : ""),
+    p.id === "turn_scale" && !live && robot()?.real ? h("span", { id: "cal-clear", class: "note" }, "It turns without looking: keep half a metre free all round.") : null,
     live ? h("button", { id: "cal-cancel", class: "btn", type: "button", "data-fk": "cal:cancel", onclick: () => calDo("POST", "/cancel", {}, "Cancel asked: the robot stops.") }, "Cancel the run") : null,
     run && !live && phase !== "kept" ? dangerous(h("button", { id: "cal-discard", class: "btn", type: "button", "data-fk": "cal:discard" }, "Discard"), () => calDo("DELETE", "", undefined, "The run is discarded."), "Press again to discard") : null,
     live ? null : calStartButton(p, run, phase),

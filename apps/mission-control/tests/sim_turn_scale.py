@@ -1,7 +1,9 @@
 """NOT in CI (a simulator): how much of a right turn the camera robot's gyro leaves out, measured by the robot itself against a wall (docs/wip/TURN-CALIBRATION.md), started and kept in Mission
 Control as an operator does. The robot stands in an empty room made for it, 1.5 m from a wall; the value it runs with is changed, and each run must find the same one.
 
-    outpost-host lock -- uv run --frozen python tests/sim_turn_scale.py --out FOLDER [--from 0,0.02,0.04]
+    outpost-host lock -- uv run --frozen python tests/sim_turn_scale.py --out FOLDER [--from 0,0.02,0.04] [--at X,Y,YAW]
+
+With --at it stands there in the furnished home instead of the empty room.
 
 A run's own answer is judged by the simulator's truth (`check`), which the robot never sees: within CLOSE of it, each way."""
 
@@ -12,7 +14,7 @@ import time
 from pathlib import Path
 
 from common import check, finish
-from corepath import REPO, Stop, check_imports, wait_for
+from corepath import REPO, WORLD, Stop, check_imports, pose, wait_for
 from runfile import scenefile
 from sim_made_world import WithWorkshop
 
@@ -44,6 +46,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--from", dest="start", default="0,0.02,0.04", help="the values the robot runs with, one bring-up each")
+    ap.add_argument("--at", help="x,y,yaw in the furnished home, 1 to 2 m from a flat wall and facing it")
     a = ap.parse_args()
     check_imports(Path(__file__), Path(__file__).with_name("corepath.py"))
     a.out.mkdir(parents=True)
@@ -62,10 +65,19 @@ def main() -> None:
             try:
                 if not wait_for(lambda: s.worlds("GET")[0] == 200, 60):
                     raise Stop("the Workshop did not come up: " + s.log_tail("workshop", 600))
-                st, w = s.worlds("POST", "", {"description": ROOM})
-                check("the room is made", st == 201, (st, w))
-                if not s.up_in(scenefile.content_id(s.worlds("GET", f"/{w['id']}")[1]["scene"])):
+                if a.at:
+                    world = WORLD
+                else:
+                    st, w = s.worlds("POST", "", {"description": ROOM})
+                    check("the room is made", st == 201, (st, w))
+                    world = scenefile.content_id(s.worlds("GET", f"/{w['id']}")[1]["scene"])
+                if not s.up_in(world):
                     raise Stop(f"the robot did not come up: {s.host('GET', '/status')[1]}")
+                if a.at:
+                    s.referee("runner.place", {"start_pose": pose(tuple(float(x) for x in a.at.split(",")))})
+                    placed = wait_for(lambda: (p := (s.referee("runner.status").get("placement") or {})).get("state") in ("placed", "failed") and p, 180, 1.0)
+                    if not placed or placed["state"] != "placed":
+                        raise Stop(f"not placed: {placed}")
                 run = measured(s)
                 (a.out / f"run-{v:g}.json").write_text(json.dumps(run, indent=1))
                 print(json.dumps({k: run[k] for k in ("phase", "reason", "measured", "check", "value")}), flush=True)

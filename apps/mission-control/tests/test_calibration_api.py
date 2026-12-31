@@ -318,6 +318,10 @@ r = finished("blind")["run"]
 check("with no simulator's truth it is measured all the same", r["phase"] == "measured" and r["check"] is None and r["value"] == want, r)
 turn("exact")
 r = finished("exact")["run"]
-check("a gyro that leaves nothing out: nothing to keep", r["value"] == 0 and r["plausible"] is False and call("POST", "/robots/exact/calibration/keep", {})["error"]["code"] == "implausible", r)
+kept = call("POST", "/robots/exact/calibration/keep", {})
+check("a gyro that leaves nothing out is a good result: 0, and it can be kept in place of another value", r["value"] == 0 and r["plausible"] and kept.get("run", {}).get("phase") == "kept", (r, kept))
+near, far = ({"right": {"ratio": x}, "cw_short": 0.0} for x in (0.999, 0.99))
+proc = calibration.PROCEDURES["turn_scale"]
+check("a little under 0, within what the method is off by, is 0; more is not plausible", calibration._value(proc, near, None) == 0.0 and calibration._value(proc, far, None) < 0)
 
 finish("test_calibration_api")

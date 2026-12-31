@@ -361,7 +361,7 @@ SCHEMA = {
                      # optional: with the wheels still, a gyro's change no faster than this is its drift and not a turn (needs a gyro: legoconnect state.py)
                      "gyro_rest_deg_s": "pos",
                      # optional: the share of a clockwise turn the gyro does not report (needs a gyro: legoconnect state.py)
-                     "gyro_cw_short": "pos"},
+                     "gyro_cw_short": "nonneg"},
         "fix": {"jump_m": "pos", "jump_rad": "pos", "record_m": "pos", "loop_credit_s": "pos", "hold_n": "int", "hold_agree_m": "pos",
                 "hold_agree_rad": "pos", "offset_max_m": "pos", "offset_half_s": "pos", "move_m": "pos", "move_rad": "pos",
                 "parted_m": "pos", "parted_rad": "pos"},

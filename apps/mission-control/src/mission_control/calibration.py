@@ -66,13 +66,16 @@ PROCEDURES = {p.id: p for p in (
         "turn_scale", "Turning",
         "How much of a right turn the robot's gyro leaves out. The robot faces a flat wall, turns on the spot by its own count and looks at the wall again: "
         "what the wall says it turned, against what it counted. A map drawn while driving bends by what is left out.",
-        CW_SHORT, (0.0005, 0.2),
+        CW_SHORT, (0.0, 0.2),
         (Step("place", "operator", "Put the robot 1 to 2 m from a flat, empty wall at least 2 m wide, facing it, with nothing within half a metre of it. It turns "
                                    "without looking for anything near."),
          Step("turn", "robot", "The robot stands and looks at the wall, then turns right 1, 3 and 10 times and looks again after each. Then the same to the left. STOP ends it."),
          Step("measure", "robot", "It compares what it counted with what the wall shows. In the simulator the true turn is shown beside it, as a check only."),
          Step("keep", "operator", "Compare the measured value with the current one. Keep it as the next settings version, or discard it.")), by_itself=True),
 )}
+
+
+TURN_ERROR = 0.0015       # what the method itself may be off by (docs/wip/TURN-CALIBRATION.md): a share this little under 0 is a gyro that leaves nothing out
 
 
 def _turn_scale(measured: dict) -> float | None:
@@ -87,7 +90,7 @@ def _value(proc: Procedure, measured: dict | None, ref: dict | None) -> float | 
         return None
     if proc.by_itself:
         raw = _turn_scale(measured)
-        return None if raw is None else round(raw, 4)
+        return None if raw is None else 0.0 if -TURN_ERROR <= raw < 0 else round(raw, 4)
     raw = _odometry_scale(measured, ref["distance_m"]) if ref else None
     return None if raw is None else round(raw, 3)
 _locks: dict = {}

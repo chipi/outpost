@@ -323,6 +323,7 @@ table.t { width: 100%; border-collapse: collapse; }
 .checks .now { color: var(--accent); }
 #cal-value { font-size: var(--fs-5); font-weight: 600; }
 #cal-result .says { min-width: 0; }
+#cal-clear { flex: 1 1 100%; order: -1; }
 #cal-result .k { white-space: normal; }
 .sterr.ok { color: var(--status-ok-on); }
 

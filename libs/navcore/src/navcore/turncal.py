@@ -10,11 +10,11 @@ ends too far from that to be sure of its wall is refused. The simulator's truth 
 
 import math
 import threading
-import time
 from pathlib import Path
 
 from . import contract
 from .client import LeaseLost, Rpc, StateStream
+from .clock import thread, time
 
 PROCEDURE = "turn_scale"
 LEGS = (1, 3, 10)           # full turns, each way: what one leg leaves in doubt is small beside a wall's 90 degrees over the next
@@ -133,7 +133,7 @@ class TurnCalibration:
         except BaseException:
             self._close()
             raise
-        threading.Thread(target=self._work, name="calibration-turn", daemon=True).start()
+        thread("calibration-turn", self._work).start()
 
     def cancel(self) -> None:
         self.cancelled.set()

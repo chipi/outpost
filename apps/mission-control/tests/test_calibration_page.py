@@ -50,11 +50,15 @@ installation_file(inst, {"duck": {"variant": "sim", "profile": str(FOLDER)}}, st
 os.environ[installation.ENV] = str(inst)
 
 
-def duck(rid, **adapter):
-    return RobotConfig({"id": rid, "robot": "duck", "variant": "sim", "adapter": {"type": "fake", **adapter}})
+class Real(RobotConfig):
+    runs_real = True         # the page is told it moves the real robot; the adapter is the fake one
 
 
-mc = MissionControl([duck("duck-1"), duck("duck-tape", calibration={"truth": False}), duck("turner", calibration={"turn": {"left": 0.99}})], state_dir=tmp / "state")
+def duck(rid, config=RobotConfig, **adapter):
+    return config({"id": rid, "robot": "duck", "variant": "sim", "adapter": {"type": "fake", **adapter}})
+
+
+mc = MissionControl([duck("duck-1"), duck("duck-tape", calibration={"truth": False}), duck("turner", calibration={"turn": {"left": 0.99}}), duck("turner-real", Real, calibration={"turn": True})], state_dir=tmp / "state")
 srv = serve(mc, "127.0.0.1", 0)
 BASE = f"http://127.0.0.1:{srv.server_address[1]}"
 threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -271,6 +275,14 @@ with sync_playwright() as p:
         page.screenshot(path=str(SHOTS / "calibration-turning-phone.png"))
         page.set_viewport_size({"width": 1440, "height": 900})
         page.screenshot(path=str(SHOTS / "calibration-turning.png"))
+    with soft("turning, real"):
+        open_page(390, "turner-real")
+        page.click("#cal-open-turn_scale")
+        page.locator("#cal-clear").wait_for()
+        check("on a real robot the start button has the room it needs beside it", "half a metre free" in page.locator("#cal-clear").inner_text())
+        page.click("#cal-start")
+        check("... and asks for a second press", "REAL robot" in page.locator("#cal-start").inner_text() and page.locator("#cal-live").count() == 0, page.locator("#cal-start").inner_text())
+        page.screenshot(path=str(SHOTS / "calibration-turning-real.png"))
     browser.close()
 
 srv.shutdown()
