@@ -809,7 +809,7 @@ class NavRunner:
         return got["result"] if "result" in got else {"error": {"code": "picture_unreadable", "message": f"the camera process gave no picture: {got['error']}"}}
 
     def look(self, names) -> dict:
-        """`runner.look`: what the camera sees by name, for a person who watches the live picture: the camera process's latest boxes, and its next ask on its way (`look`, a free model; nothing is
+        """`runner.look`: what the camera sees by name, for a person who watches the live picture: the camera process's latest boxes of the robot's own model, a goal's answers while one asks (`look`; nothing is
         recorded). The referee answers it itself: the navigator gets neither the boxes nor the question."""
         if not (self.perception and self.perception.get("look")):
             return {"status": "off", "boxes": []}

@@ -81,11 +81,6 @@ def register(name: str) -> str:
         else:
             doc["variants"]["sim"]["sensors"]["perception"]["model"] = "robot-nope"
         text = json.dumps(doc)
-    if name == "p1":        # a model for the live picture, beside the goal's
-        doc = json.loads(text)
-        doc["variants"]["sim"]["sensors"]["perception"].update(look_model="robot-vlm", look_coords="yx1000")
-        doc["variants"]["sim"]["sensors"]["perception"]["provenance"]["look_model"] = "chosen"
-        text = json.dumps(doc)
     (folder / "profile.json").write_text(text)
     (folder / "registration.json").write_text(json.dumps({**REG, "name": name}))
     return str(folder / "registration.json")
@@ -305,8 +300,8 @@ check("... the referee, started after it, reads that row and finds its control s
 check("... the row has no `sensors` for it: the one reader's key is the reader's", "sensors" not in r and "perception" not in call(url + "/status")["robots"]["p1"], r)
 pid = pid_of("p1")
 args = json.loads((folder("p1") / "perception" / "argv.json").read_text())
-check("it is given its profile, the image socket and the gateway block's three values as arguments, no installation: `serve --profile P --image-socket S --state D --address-file F --name N --gateway-base U --model A --coords C`",
-      args[0] == "serve" and set(args[1::2]) == {"--profile", "--image-socket", "--navigator-socket", "--state", "--address-file", "--name", "--gateway-base", "--model", "--coords"} and args[args.index("--image-socket") + 1] == str(image_socket("p1"))
+check("it is given its profile, the image socket and the gateway block's four values as arguments, no installation: `serve --profile P --image-socket S --state D --address-file F --name N --gateway-base U --model A --coords C --look-usd-per-day N`",
+      args[0] == "serve" and set(args[1::2]) == {"--profile", "--image-socket", "--navigator-socket", "--state", "--address-file", "--name", "--gateway-base", "--model", "--coords", "--look-usd-per-day"} and args[args.index("--image-socket") + 1] == str(image_socket("p1"))
       and args[args.index("--profile") + 1].endswith("p1/profile.json") and not any("installation" in x for x in args), args)
 check("... the base is the block's, the model the alias the profile names (`robot-er2`, the block's second) with that alias's convention, never the first alias", args[args.index("--gateway-base") + 1] == GATEWAY["base_url"]
       and args[args.index("--model") + 1] == "robot-er2" and args[args.index("--coords") + 1] == "yx1000", args)
@@ -377,14 +372,13 @@ check("a service started with keep_frames gives the process `--keep-frames <entr
 down(url2, "p1")
 svc2.shutdown()
 
-free = installation.parse({**d, "gateway": {**GATEWAY, "free": ["robot-er2"]}}, tmp / "installation.json")
+free = installation.parse({**d, "gateway": {**GATEWAY, "free": ["robot-er2"], "look_usd_per_day": 0.2}}, tmp / "installation.json")
 other = installation.parse({**d, "gateway": {**GATEWAY, "free": ["robot-vlm"]}}, tmp / "installation.json")
 for lab, given in ((free, True), (other, False)):
     svc2, url2 = start(Perception(program=OK), lab=lab)
     st = up(url2, "p1")
     said = json.loads((folder("p1") / "perception" / "argv.json").read_text())
-    check(f"the model for the live picture is given only when the installation says it is free: {'not here' if given else 'here'}",
-          ("--look-model" in said) == (not given) and (given or said[said.index("--look-model") + 1:said.index("--look-model") + 4] == ["robot-vlm", "--look-coords", "yx1000"]), said)
+    check("what the live picture may spend in a day is handed over", said[said.index("--look-usd-per-day") + 1] == ("0.2" if given else "0.5"), said)
     check(f"`gateway.free` {'names this model: the process is given `--free`' if given else 'names another model: it is not'}", st["state"] == "up" and ("--free" in said) == given, said)
     down(url2, "p1")
     svc2.shutdown()

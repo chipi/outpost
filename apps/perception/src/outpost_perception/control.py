@@ -10,8 +10,8 @@ recording and the asking at once (the referee died: paid calls must not go on wi
                          `names`: things to look for in the goal's own words, beside the profile's kinds; `cannot_name` when the profile gives no size for them
     record.stop          (the controller) {path, messages, perception}: the file whole; a call in flight is written `goal_ended` and abandoned (Q27)
     record.status        {recording: bool, path?, messages?, perception?: what the goal's asks did and cost so far, while it records}
-    look                 {names?} -> {status: "starting" | "answer" | "unavailable" | "no_model", model?, boxes: [{label, confidence, distance_m, x0, y0, x1, y1}], captured_at_ns?, width?, height?, reason?, standing?}: what the camera
-                         sees by name, for a person who watches (look.py); the latest, at once, and the next ask on its way; `standing`: what stands there unnamed (stands.py); the refusal `no_look` in a stepped run
+    look                 {names?} -> {status: "starting" | "answer" | "unavailable", model?, boxes: [{label, confidence, distance_m, x0, y0, x1, y1}], captured_at_ns?, width?, height?, reason?, standing?}: what the camera
+                         sees by name, for a person who watches (look.py); the latest, at once, of the model the goals ask: a goal's own answer while one asks, else the next ask on its way; `standing`: what stands there unnamed (stands.py); the refusal `no_look` in a stepped run
     picture              {sha256} -> {sha256, png}: the small picture a detection's `evidence.picture` names, base64, for a person to look at; null when it is not held (any more). It is asked
                          here and not on the perception seam: a navigator gets no picture (ADR-0022)
 

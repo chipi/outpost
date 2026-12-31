@@ -236,9 +236,12 @@ try:
         page.keyboard.press("Escape")
         answers({"status": "answer", "model": "m", "width": 1, "height": 1, "boxes": []})
         page.wait_for_function(f"document.querySelectorAll('{LAYER}').length === 0")
+        answers({"status": "unavailable", "reason": "day_spent", "limit_usd": 0.5, "boxes": []})
+        page.wait_for_function("document.querySelector('.see-side').textContent.includes('$0.50 for naming things is used up')")
+        check("the day's money for it is spent: it says so, and that a mission still names what it sees", "A mission still names" in page.locator(".see-side").inner_text())
         # what stands there and nobody named: no model is needed for it
         STANDS = {"distance_m": 1.4, "at": [1.5, -0.2], "place": [2.5, 0.8], "wide_m": 0.1, "high_m": 0.1, "y0": 0.4, "y1": 0.6}
-        standing = lambda *b: answers({"status": "no_model", "boxes": [], "standing": {"width": 1, "height": 1, "boxes": list(b)}})
+        standing = lambda *b: answers({"status": "unavailable", "reason": "timeout", "boxes": [], "standing": {"width": 1, "height": 1, "boxes": list(b)}})
         standing({**STANDS, "x0": 0.1, "x1": 0.25, "known": "tea cup"}, {**STANDS, "x0": 0.5, "x1": 0.65})
         page.wait_for_function(f"document.querySelectorAll('{LAYER}').length === 2")
         check("what stands at a remembered place has its name in green; what nobody named is Unknown, dashed and in a third colour", sorted((b["text"], b["see"]) for b in boxes(page)) == [("Tea cup 1.4 m", "known"), ("Unknown 1.4 m", "unknown")]

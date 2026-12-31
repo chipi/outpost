@@ -58,7 +58,7 @@ def wait_for_image(path, ready_s: float) -> None:
         time.sleep(0.2)
 
 
-def build(args, registry, key, gateway=None, look_gateway=None):
+def build(args, registry, key, gateway=None):
     """The process's parts: (the control server, the asker's factory). `gateway`: a test's own; None builds the library's from `registry`."""
     cfg = config.load(args.profile)
     check_size(cfg, registry)
@@ -71,15 +71,10 @@ def build(args, registry, key, gateway=None, look_gateway=None):
     asker = ask.Asker(cfg, args.image_socket, gw, key, rec, keep_frames=getattr(args, "keep_frames", None), free=getattr(args, "free", False), keep_depth=True, run_clock=clock,
                       **({} if clock is None else {"image": functools.partial(imageclient.image, timeout=STEPPED_IMAGE_S)}), say=lambda m: print(f"{PROTOCOL}: {m}", file=sys.stderr, flush=True))
 
-    looks = getattr(args, "look_model", None)
     seeing = None
     if clock is None:                   # a stepped run's clock stands still while a model works: nobody watches one
-        if looks:
-            reg = gatewayconf.registry(args.gateway_base, looks, args.look_coords)
-            check_size(cfg, reg, "vision.detect")
-            seeing = look.Look(cfg, args.image_socket, look_gateway or gatewayconf.gateway_for(reg), key, looks, say=asker._say)
-        else:
-            seeing = look.Look(cfg, args.image_socket)
+        free = getattr(args, "free", False)
+        seeing = look.Look(cfg, args.image_socket, gw, key, args.model, look.Day(Path(args.state) / "look-spent.json", args.look_usd_per_day, say=asker._say), free=free, say=asker._say)
 
     def make_loop(max_s, max_usd=None, names=()):
         asker.begin(max_s, max_usd, names)
@@ -87,8 +82,8 @@ def build(args, registry, key, gateway=None, look_gateway=None):
 
     ctl = control.Control(rec, make_loop, say=asker._say, pictures=asker.pictures, costs=not getattr(args, "stand_in", False), free=getattr(args, "free", False), look=seeing,
                                 can_name=lambda names: cfg.unlisted is not None or all(convert.kind_of(n, cfg.vocabulary) for n in names))
-    if seeing is not None and looks == args.model:
-        seeing.held = lambda: ctl.loop is not None
+    if seeing is not None:
+        seeing.goal = lambda: None if ctl.loop is None else (*(asker.view or (None, None)), asker.vocabulary)
     return cfg, ctl, asker
 
 
@@ -139,8 +134,7 @@ def main(argv=None) -> None:
     s.add_argument("--gateway-base", help="the installation's gateway.base_url")
     s.add_argument("--model", help="the alias of the model this process asks (the installation's first gateway alias)")
     s.add_argument("--coords", help="that alias's coordinate convention: pixels, xy1000 or yx1000")
-    s.add_argument("--look-model", help="the alias of a free model that names what the camera sees for a person who watches (look.py); none: what stands there is marked, and not named")
-    s.add_argument("--look-coords", help="that alias's coordinate convention for a box")
+    s.add_argument("--look-usd-per-day", type=float, default=0.5, help="what the live picture may spend in a day outside a goal, in dollars (the installation's gateway.look_usd_per_day)")
     s.add_argument("--stand-in", action="store_true", help="the gateway is a test's fake (the installation's gateway.stand_in): every recording says so, and its run is never labelled live")
     s.add_argument("--free", action="store_true", help="the installation says this model costs nothing (gateway.free): a reply that names no price counts as 0 against the goal's spending limit, not at the assumed price")
     s.add_argument("--keep-frames", type=Path, help="a diagnostic: keep every frame sent to the model in this folder, named by its image_sha256 (the call record's), with each frame's depth beside it as <image_sha256>.depth.png")

@@ -79,6 +79,7 @@ class Asker:
         self.counts = {"asks": 0, "answers": 0, "unavailable": {}, "unranged": 0, "calls": 0, "live_calls": 0, "cost_usd": 0.0, "unpriced": 0}
         self.refused_in_a_row = self.unavailable_in_a_row = 0
         self.budget = None
+        self.view = None                    # (the items, the picture they are of) of the latest answer, for a person who watches (look.py); nothing here reads it
         self._inflight = None
         self._closed = False
 
@@ -189,6 +190,7 @@ class Asker:
         items, off_colour, unread = colour.sift(doc["items"], frame, self.vocabulary, self.cfg.colour, convert.kind_of)
         if unread:
             self._say(f"the colours of {frame['id']} were not checked: {unread}")
+        self.view = (items, got)
         too_near = []
         found, dropped, unranged = convert.detections(items, self.cfg.segment, self.vocabulary, got["intrinsics"], self.cfg.mount, depth, self.cfg.unscored_confidence,
                                                       self.cfg.assoc_m, doc["model"], evidence, near_m=self.cfg.range_min_m, far_m=self.cfg.range_m, too_near=too_near)

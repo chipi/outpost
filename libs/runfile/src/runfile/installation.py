@@ -53,6 +53,7 @@ reader itself stays on loopback (ADR-0042's amendment of 2026-12-23). Neither ca
 base), `key_file` (the absolute path of the mode-0600 env-format file holding `LITELLM_API_KEY`; the key itself is never in this file) and `aliases`, {model alias: the coordinate convention
 the model answers in (`pixels`, `xy1000` or `yx1000`)}, for example {"robot-er2": "yx1000", "robot-vlm": "xy1000"} (named `aliases`, not `models`, which is the learned models' folder above). `allow_test_frames` (default false)
 lets the Workshop hold a frame from a fake or simulated reader and send it as origin `sim`; without it only a real device's frame is held. This reader checks the shape only; the Workshop checks the base and the file.
+`free` lists the aliases that cost nothing, and `look_usd_per_day` (default 0.5) is what each robot's live picture may spend in a day, outside its goals, to name what it shows.
 Every program that reads this file (the Workshop, Mission Control, the host service) must be built with this version of runfile before a file gains `gateway`: an older one refuses the unknown key and will not start.
 
 `telemetry` (absent: off) names the `environment` and the OTLP/HTTP URL of each signal; `runs.archive_after_days` (default 30) is
@@ -82,7 +83,7 @@ DEFAULT = Path("~/.config/outpost/installation.json")
 KEYS = {"installation", "data", "index", "observatory", "state", "robots", "environments", "simulators", "telemetry", "runs", "models",
         "units", "readers", "catalog", "catalogs", "gateway", "import_key_file", "trainers", "train_service", "approval_key_file"}
 GATEWAY_KEYS = {"base_url", "key_file", "aliases"}
-GATEWAY_OPTIONAL = {"allow_test_frames", "stand_in", "free"}
+GATEWAY_OPTIONAL = {"allow_test_frames", "stand_in", "free", "look_usd_per_day"}
 GATEWAY_COORDS = ("pixels", "xy1000", "yx1000")      # a model's own coordinate convention (RFC-0052 section 6; outpost_modelgate's COORDS)
 TRAINER_KEYS = {"name", "kind", "accelerator", "memory_gb"}
 TRAINER_OPTIONAL = {"owner", "rate_usd_per_h", "max_runtime", "keep_clear", "ends_before", "setup_min", "teardown_min"}
@@ -200,6 +201,7 @@ class ModelGateway:
     allow_test_frames: bool = False       # a fake or simulated reader's frame may be held and sent as origin `sim` (a demo or a test); never as `real`
     stand_in: bool = False                # what answers at base_url is a test's fake, no model: the perception process's recording and the run's check say `stand-in`, never `live`
     free: tuple = ()                      # the aliases that cost nothing: a reply of theirs that names no price counts as 0 (LiteLLM leaves its cost header out at a price of 0); any other's counts at an assumed price
+    look_usd_per_day: float = 0.5         # what a robot's live picture may spend in a day to name what it shows, in dollars, outside its goals (a goal has its own budget); 0: only a model that is free
 
 
 @dataclass(frozen=True)
@@ -495,7 +497,10 @@ def _gateway(raw, bad) -> ModelGateway:
     free = raw.get("free", [])
     if not (isinstance(free, list) and all(isinstance(a, str) and a in aliases for a in free)):
         raise bad("gateway.free must be a list of names from gateway.aliases: the models that cost nothing")
-    return ModelGateway(raw["base_url"], _path(raw["key_file"]), dict(aliases), raw.get("allow_test_frames", False), raw.get("stand_in", False), tuple(free))
+    look = raw.get("look_usd_per_day", 0.5)
+    if isinstance(look, bool) or not isinstance(look, (int, float)) or not 0 <= look < float("inf"):
+        raise bad("gateway.look_usd_per_day must be a number of dollars, 0 or more")
+    return ModelGateway(raw["base_url"], _path(raw["key_file"]), dict(aliases), raw.get("allow_test_frames", False), raw.get("stand_in", False), tuple(free), float(look))
 
 
 def _port(v) -> bool:
