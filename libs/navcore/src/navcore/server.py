@@ -279,8 +279,8 @@ class GoalRun:
             self._plan_on_prior_map()
             self.placed = self._place()
             self._prepare()
-            if self.nav.localisation.source is None:        # no map service gives the first place: the odometry alone does
-                self._first_state()
+            if getattr(self.nav.localisation, "source", "") is None:        # it says no map service gives the first place: the odometry alone does
+                self._first_state(taken=True)
         except BaseException:
             self.nav.close()
             if self.perception is not None:
@@ -318,12 +318,12 @@ class GoalRun:
         m = self.spec["map"]
         self.nav.map_source = PriorMap(self.prior_file, m["anchor"], float(self.nav.profile.get(CELL)), sha256=m["sha256"], source=m["source"])
 
-    def _first_state(self) -> None:
+    def _first_state(self, taken: bool = False) -> None:
         """The placement is the operator's word about where the robot is now, which wants its odometry now: the navigator was just made and
         its state stream may not have given a first state (a connector slow to see the robot: MuJoCo's, 3 runs in 9; the real stand-in brick
         of test_real_core_path, 2026-12-23), and a goal that started before it was refused for having no pose."""
         end = time.monotonic() + STATE_WAIT_S
-        while self.nav.state.latest is None or not self.nav._states:        # the stream keeps a state just before the navigator takes it into its belief
+        while self.nav.state.latest is None or taken and not self.nav._states:        # `taken`: into the belief too, which is a moment after the stream keeps it
             if time.monotonic() > end:
                 raise RuntimeError(f"the robot has sent no state in {STATE_WAIT_S:g} s: where it is cannot be said without its odometry")
             time.sleep(0.02)
