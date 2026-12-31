@@ -16,6 +16,9 @@ const ASK_MS = 1000, ASKED_STALE_S = 12, STANDS_STALE_S = 4;       // how often 
 
 export const nameOf = (label) => { const n = String(label).trim().toLowerCase().replace(/_/g, " "); return CALLED[n] || n; };
 
+// far enough from each other to be two things
+const away = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) > SAME_M;
+
 // the boxes as the page draws them: what each is called, whether this home remembers one, and in which words
 export function named(boxes, things) {
   const count = {}, nth = {};
@@ -63,7 +66,7 @@ export function mount(box, viewer, { h, things, ask = null, remember = null, pag
       if (r.state !== "new" || !r.place) continue;
       const cut = h("canvas", { width: PHOTO, height: PHOTO }), k = SHOT_W / said.width, side = 1.4 * k * Math.max(r.x1 - r.x0, r.y1 - r.y0, 8 / k);
       if (from) cut.getContext("2d").drawImage(from.c, k * (r.x0 + r.x1) / 2 - side / 2, k * (r.y0 + r.y1) / 2 - side / 2, side, side, 0, 0, PHOTO, PHOTO);
-      const old = S.past.find((p) => p.name === r.name && Math.hypot(p.place[0] - r.place[0], p.place[1] - r.place[1]) <= SAME_M);
+      const old = S.past.find((p) => p.name === r.name && !away(p.place, r.place));
       S.past = [{ ...r, key: old ? old.key : `past#${S.nth += 1}`, captured_at_ns: said.captured_at_ns, t, cut, past: true }, ...S.past.filter((p) => p !== old)].slice(0, PAST_MAX);
     }
   }
@@ -103,7 +106,7 @@ export function mount(box, viewer, { h, things, ask = null, remember = null, pag
         e.preventDefault();
         go.disabled = true;
         wrong.hidden = true;
-        try { await remember({ label: r.label || field.value.trim().toLowerCase(), at: r.at, captured_at_ns: r.captured_at_ns, name: field.value.trim() }); S.past = S.past.filter((p) => p.captured_at_ns !== r.captured_at_ns || p.label !== r.label); close(); }
+        try { await remember({ label: r.label || field.value.trim().toLowerCase(), at: r.at, captured_at_ns: r.captured_at_ns, name: field.value.trim() }); S.past = S.past.filter((p) => away(p.place, r.place)); close(); }
         catch (x) { wrong.textContent = x.message; wrong.hidden = false; go.disabled = false; }
       } }, field, r.state === "unknown" ? h("div", { class: "see-say" }, ...SUGGESTED.map((w) => h("button", { type: "button", class: "see-chip plain", onclick: () => { field.value = w; field.focus(); } }, w))) : null, wrong, h("div", { class: "row" }, go, shut)));
     }
@@ -149,7 +152,7 @@ export function mount(box, viewer, { h, things, ask = null, remember = null, pag
     });
     const then = viewer.colourDeviceTime(), here = new Set(all.map((r) => r.name)), known = new Set(things().map((t) => nameOf(t.note.is.value)));
     S.past = S.past.filter((r) => then == null || then - r.t < PAST_S);
-    const left = S.on && S.show.new && asked ? S.past.filter((r) => !here.has(r.name) && !known.has(nameOf(r.label))) : [];
+    const left = S.on && S.show.new && asked ? S.past.filter((r) => !here.has(r.name) && !known.has(nameOf(r.label)) && things().every((t) => !t.confirmed || away([t.x, t.y], r.place))) : [];
     before.hidden = !left.length;
     keep(gone, left, () => h("button", { class: "see-row", type: "button", "data-see": "new" }, h("canvas", { width: CROP, height: CROP, "aria-hidden": "true" }), h("span", null, h("b"), h("small", null, "Not in this home's memory yet")), h("span", { class: "see-m" })), (e, r) => {
       e.dataset.key = r.key;
