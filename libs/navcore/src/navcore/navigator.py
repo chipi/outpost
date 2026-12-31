@@ -481,8 +481,8 @@ class Navigator:
             return move_xy(d, p)
         self.blocked = [mv(p) for p in self.blocked]
         self._seen = {(round(q[0] / LAYER_SPACING_M), round(q[1] / LAYER_SPACING_M)) for q in self.blocked}
-        if self._own is not None:
-            self._own.near.move(mv)
+        if (own := getattr(self, "_own", None)) is not None:       # (a test takes this method alone, for a memory that is no navigator)
+            own.near.move(mv)
         self._low = memory.moved_low(self._low, mv)
         self.drops = [mv(p) for p in self.drops]
         self.edges = [mv(p) for p in self.edges]
