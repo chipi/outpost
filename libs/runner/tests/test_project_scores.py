@@ -10,6 +10,7 @@ from pathlib import Path
 
 from runfile import ending
 
+from outpost_runner import drive_path
 from outpost_runner import project_scores as ps
 
 REPO = Path(__file__).resolve().parents[3]
@@ -89,7 +90,8 @@ class Shop(BaseHTTPRequestHandler):
         Shop.got.append((self.path, self.headers.get("X-Client"), body))
         if Shop.merge:
             Shop.project["attempts"][0]["scores"].clear()
-        Shop.project["attempts"][0]["scores"].append(body)
+        if self.path.endswith("/scores"):
+            Shop.project["attempts"][0]["scores"].append(body)
         self._say(200, Shop.project)
 
     def log_message(self, *a):
@@ -140,6 +142,61 @@ with tempfile.TemporaryDirectory() as d:
     check("... but not one that says something else", code == 2 and "already" in err and len(Shop.got) == 3, (code, err))
     code, out, err = run(*args, "--target", "a7", "--send")
     check("an attempt the project does not have is refused", code == 2 and "no attempt a7" in err and len(Shop.got) == 3, (code, err))
+
+# ---- the rooms and the paths, from what each drive kept
+SCENE = """<mujoco><worldbody><light/><geom name="floor" type="box" size="2 2 0.02" pos="0 0 -0.02"/>
+<geom name="room_s" type="box" size="2 0.02 0.25" pos="1 -1 0.25" quat="1 0 0 0"/><geom name="post" type="cylinder" size="0.05 0.2" pos="{x} 0.3 0.2"/>
+<geom name="crate" type="box" size="0.1 0.2 0.1" pos="1.5 0 0.1" quat="0.7071 0 0 0.7071"/></worldbody></mujoco>"""
+BEND = [[0.01 * i, 0.0] for i in range(100)] + [[1.0, 0.01 * i] for i in range(100)]
+
+
+def folder(d, name, r, x=0.8, points=BEND):
+    to = Path(d) / name / r["scene"] / f"run-{r['run'][-1]}"
+    to.mkdir(parents=True)
+    (to / "result.json").write_text(json.dumps({**r, "goal": [1.0, 0.99]}))
+    (to / "scene.xml").write_text(SCENE.format(x=x))
+    if points:
+        (to / "truth.jsonl").write_text("\n".join(json.dumps({"pose": [*p, 0.0], "t": i}) for i, p in enumerate(points)))
+    return to
+
+
+with tempfile.TemporaryDirectory() as d:
+    one = folder(d, "a", result(n=1))
+    check("a room from its scene file: walls and things, no floor; a round thing by its radius, a turn as an angle",
+          drive_path.boxes(one / "scene.xml") == [["room_s", 1.0, -1.0, 2.0, 0.02, 0.0], ["post", 0.8, 0.3, 0.05, 0.05, 0.0], ["crate", 1.5, 0.0, 0.1, 0.2, 1.5708]], drive_path.boxes(one / "scene.xml"))
+    check("a path keeps its ends and its corner, and nothing it does not need", drive_path.driven(one / "truth.jsonl") == [[0.0, 0.0], [1.0, 0.0], [1.0, 0.99]], drive_path.driven(one / "truth.jsonl"))
+    saw = folder(d, "saw", result(n=2), points=[[0.1 * i, 0.1 * (i % 2)] for i in range(300)])
+    check("a path that never goes straight still has at most 40 points", 2 <= len(drive_path.driven(saw / "truth.jsonl")) <= 40)
+    check("a robot that stood still has its two ends", drive_path.driven(folder(d, "still", result(n=3), points=[[0.0, 0.0]] * 9) / "truth.jsonl") == [[0.0, 0.0], [0.0, 0.0]])
+    folder(d, "b", result(n=4), points=None)
+    got = ps.drives([Path(d) / "a", Path(d) / "b"])
+    two = ps.score(got, "a1", "main", "r")["by_scene"][0]["drives"]
+    check("each drive has its own path; one that kept no true positions has none", [len(x.get("path", [])) for x in two] == [3, 0], two)
+    room = {"id": "ch26-s1", "start": [0.0, 0.0], "goal": [1.0, 0.99], "boxes": drive_path.boxes(one / "scene.xml")}
+    check("a room once, from the drives themselves", ps.rooms_of(got) == [room], ps.rooms_of(got))
+    folder(d, "c", result(n=5), x=0.9)
+    try:
+        ps.rooms_of(ps.drives([Path(d) / "a", Path(d) / "c"]))
+        check("drives of one room that disagree on where things stand are refused", False)
+    except ps.Refused as e:
+        check("drives of one room that disagree on where things stand are refused", "stands elsewhere" in str(e), e)
+
+    Shop.keeps, Shop.merge, Shop.got[:] = True, False, []
+    old = {"id": "ch26-s1", "family": "Chairs", "start": [0, 0], "goal": [1, 1], "boxes": [["post", 0.7, 0.3, 0.05, 0.05, 0.0]]}
+    other = {**old, "id": "ch26-s9"}
+    Shop.project = {"baseline_scores": [], "attempts": [{"id": "a1", "scores": []}], "rooms": {"main": [old, other]}}
+    args = ["--project", "p", "--set", "main", "--source", "r1", "--target", "a1", "--url", url, "--send"]
+    code, out, err = run(str(Path(d) / "a"), *args)
+    check("the rooms go first, then the score: a drawing with no path on it is replaced and keeps its family's name, the set's other rooms stay",
+          code == 0 and [p.rsplit("/", 1)[1] for p, _, _ in Shop.got] == ["rooms", "scores"] and Shop.got[0][2] == {"set": "main", "rooms": [{**room, "family": "Chairs"}, other]}
+          and len(Shop.got[1][2]["by_scene"][0]["drives"][0]["path"]) == 3, (code, err, Shop.got))
+    Shop.project["rooms"] = {"main": Shop.got[0][2]["rooms"]}
+    Shop.got.clear()
+    code, out, err = run(str(Path(d) / "a"), *[x if x != "r1" else "r2" for x in args])
+    check("rooms that are drawn so already are not sent again", code == 0 and [p.rsplit("/", 1)[1] for p, _, _ in Shop.got] == ["scores"], (code, err, Shop.got))
+    Shop.got.clear()
+    code, out, err = run(str(Path(d) / "c"), *[x if x != "r1" else "r3" for x in args])
+    check("a drawing that paths lie on is never moved: nothing is written", code == 2 and "other drives' paths lie on it" in err and Shop.got == [], (code, err, Shop.got))
 web.shutdown()
 web.server_close()
 code, out, err = run(str(REPO / "scenes"), "--project", "p", "--set", "m", "--source", "r", "--target", "a1")
