@@ -2,6 +2,7 @@
 drive's own, and a drive that was not recorded is refused naming how to record one.
 Run: cd libs/runner && uv run python tests/test_playback.py"""
 
+import hashlib
 import json
 import os
 import subprocess
@@ -63,5 +64,24 @@ p = subprocess.run([*cmd, "--set", "made-set"], capture_output=True, text=True, 
 check("--set needs to know which side this is", p.returncode == 2 and "go together" in p.stderr, p.stderr[-200:])
 long = playback.thinned([(k, k) for k in range(5000)])
 check("a long drive is thinned and keeps its end", len(long) <= playback.KEEP_MAX + 1 and long[0] == (0, 0) and long[-1] == (4999, 4999), len(long))
+# ---- the listed recordings (scripts/playback_set.py, RFC-0067 4.5) ----
+REPO = Path(__file__).resolve().parents[3]
+kept_in = tmp / "recordings" / "ev3-base-oak" / "made"
+kept_in.mkdir(parents=True)
+for name in ("inputs.jsonl", "truth.jsonl", "runner.json"):
+    (kept_in / name).write_bytes((run / name).read_bytes())
+sums = {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in kept_in.iterdir()}
+listing = tmp / "list.json"
+listing.write_text(json.dumps({"folder": str(tmp / "recordings"), "items": [{"robot": "ev3-base-oak", "drive": "made", "files": sums}]}))
+SETCMD = [sys.executable, str(REPO / "scripts/playback_set.py"), "--list", str(listing), "--installation", ENV["OUTPOST_INSTALLATION"]]
+p = subprocess.run(SETCMD, capture_output=True, text=True, env=ENV)
+check("the listed recordings are checked and played", p.returncode == 0 and "apart 0.000 m, answered otherwise 0" in p.stdout and "1 of 1 played" in p.stdout, (p.stdout[-300:], p.stderr[-300:]))
+with (kept_in / "inputs.jsonl").open("a") as f:
+    f.write("\n")
+p = subprocess.run(SETCMD, capture_output=True, text=True, env=ENV)
+check("... and a recording that is not the one listed is never played", p.returncode == 1 and "is not the file that was listed" in p.stderr and "apart" not in p.stdout, (p.stdout[-200:], p.stderr[-300:]))
+sealed = {(29, s) for s in range(401, 509)} | {(30, s) for s in range(401, 509)} | {(31, s) for s in range(401, 509)}
+real = json.loads((REPO / "datasets/playback-recordings.json").read_text())["items"]
+check("no hidden room is among the real ones", len(real) == 20 and not {i["drive"] for i in real} & {f"ch{c}-s{s}" for c, s in sealed}, [i["drive"] for i in real])
 print("PLAYBACK-CMD", "FAIL " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)

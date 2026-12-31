@@ -226,7 +226,10 @@ How long the steps take is not estimated here.
   stepped clock. **The duck's ten drives of step 2 (2026-12-30, known rooms): all ten exact,** where
   the limit written before was 1 cm and 0.5 degrees in eight of ten.
 - **The test of its worth, first part (7.1):** failed at the first try, passed at the second.
-- **Not built:** the whole navigator (4.3), the set of recordings (4.5).
+- **The set of recordings (4.5, built 2026-12-31):** `datasets/playback-recordings.json`, ten drives
+  a robot by checksum, 56 MB in a folder on the workstation; `scripts/playback_set.py` checks and plays
+  them. All twenty came out exactly on the day it was made. No drive that went wrong is in it yet.
+- **Not built:** the whole navigator (4.3).
 - **How to use it:** [Compare two versions of the position code](../guides/compare-position-code.md).
 - **The page that compares drives (built 2026-12-30, the operator's yes to the mockup):** the
   Observatory's `/drives`. `playback --set NAME --as old|new` keeps each answer for it, and refuses

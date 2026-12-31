@@ -12,6 +12,20 @@ afterwards.
 Built for the camera robot (`ev3-base-oak`) and the duck. The design and its limits:
 [RFC-0067](../rfc/RFC-0067-playback-a-recorded-drive-through-todays-navigator.md).
 
+## The quick way: the recordings the lab keeps
+
+On the workstation there are twenty: ten long drives of the camera robot and ten of the duck. In
+the old checkout, then in the new one:
+
+```bash
+scripts/playback_set.py --robot ev3-base-oak --set finer-map --as old --data DATA
+scripts/playback_set.py --robot ev3-base-oak --set finer-map --as new --data DATA
+```
+
+It checks each file against `datasets/playback-recordings.json` first, and needs no installation
+file. Then go to [step 4](#4-read-the-answer). Record your own drives, as below, when these do not
+show what you changed.
+
 ## Before you start
 
 - Two checkouts of the lab: one with the old code, one with the new. Commit both, so the page can
