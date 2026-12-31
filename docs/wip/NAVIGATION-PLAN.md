@@ -125,6 +125,17 @@ No more long rounds of single searches: 16 a side cannot tell 13 from 10.
   after a reflex stop (ch26-s2, not explained), two with truly under 0.15 m by the robot's own map
   (ch30-s503; ch29-s505, by a point that is not there).
 
+**The duck's three common endings, read on 2026-12-31 from about 400 saved drives:**
+
+| It says | Drives | What was found | State |
+| --- | --- | --- | --- |
+| 15 s without getting closer | 22 | in 14 it was going down a longer way, taken because the short one closed, and was measured against the short one | a switched-off fix exists (`detour`); its test in these rooms is ready |
+| no room to turn | 7 in the two last final rounds and ten recorded drives | one turn counted as two (3, perhaps 4); an obstacle that is not there (1); really too little room by its own map (1); not explained (1) | fixes on branches `stuck-after-a-look` and `milestone-b` |
+| stuck | 4 | 3 had stood for a look; 1 was really held by a pillar | the same branch |
+
+The obstacle that is not there: after a look down the nearest return was the floor in front of the
+duck, and the stop put a point there. Twice in 425 drives, both ended for it.
+
 ## What each new behaviour must keep
 
 - **Backing out:** no robot here has a sensor behind it. It backs only over ground it has just driven,
