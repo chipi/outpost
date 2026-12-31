@@ -104,6 +104,10 @@ function paintModules(r) {
 const CAL = { robot: null, data: null, error: null, loading: false, timer: null, proc: null, params: {}, tape: "", sig: null, paintSig: null };
 const CAL_PHASE = { running: "running", needs_tape: "waiting for the tape", measured: "measured", refused: "refused", cancelled: "cancelled", interrupted: "interrupted", failed: "failed" };
 const CAL_STEP = { settle: "standing still", walk: "walking", stop: "stopping" };
+const CAL_FIELDS = {          // what a procedure takes, as the drawer asks for it
+  odometry_scale: [["seconds", "seconds", "s", () => ({ min: 2, max: 30 })], ["speed_mps", "speed", "m/s", (p) => ({ min: 0.05, max: p.params ? p.params.max_speed_mps : null })]],
+  turn_scale: [["yaw_rad_s", "turning speed", "rad/s", (p) => ({ min: 0.5, max: p.params ? p.params.yaw_rad_s : null })]],
+};
 const CAL_WHO = { operator: "you", robot: "robot", runner: "runner" };
 
 async function calLoad() {
@@ -143,7 +147,7 @@ async function calDo(method, path, body, said) {
 
 async function calStart() {
   const p = CAL.data.procedures.find((x) => x.id === CAL.proc);
-  await calDo("POST", "", { procedure: p.id, params: { speed_mps: Number(CAL.params.speed_mps), seconds: Number(CAL.params.seconds) } }, "The robot is starting. Stand clear.");
+  await calDo("POST", "", { procedure: p.id, params: Object.fromEntries(CAL_FIELDS[p.id].map(([k]) => [k, Number(CAL.params[k])])) }, "The robot is starting. Stand clear.");
 }
 
 async function calKeep() {
@@ -170,7 +174,7 @@ function calCard(p, run) {
   return h("section", { class: "card", "data-procedure": p.id },
     h("div", { class: "shead static" }, p.title, h("span", { class: "sp" }), h("span", { class: "chip", "data-cal-current": "" }, `now ${calFmt(p.current)}`),
       h("button", { id: "cal-open-" + p.id, class: "btn primary", type: "button", disabled: !p.available, title: p.available ? null : p.why_not,
-        onclick: () => { CAL.proc = p.id; CAL.params = mine && mine.params ? { ...mine.params } : { speed_mps: p.params.speed_mps, seconds: p.params.seconds }; stOpen("cal-drawer"); } },
+        onclick: () => { CAL.proc = p.id; CAL.params = { ...(mine && mine.params ? mine.params : p.params) }; stOpen("cal-drawer"); } },
       mine && mine.phase === "running" ? "Open the run" : "Calibrate")),
     h("div", { class: "cbody" },
       h("p", { class: "dim", style: "margin:0 0 8px" }, p.what),
@@ -231,6 +235,30 @@ const calDrawer = () => stDrawer("cal-drawer", "cal-title", "Calibrate",
   [h("div", { id: "cal-body", class: "calbody" }), h("div", { id: "cal-status", class: "sterr", role: "alert" })],
   h("div", { id: "cal-foot", class: "dfoot" }), "calibration");
 
+const calDoing = (step) => {
+  const [, way, turns] = /^(right|left): turning (\d+)$/.exec(step || "") || [];
+  if (way) return `turning ${way}, ${turns} ${turns === "1" ? "turn" : "turns"}`;
+  return /: looking$/.test(step || "") ? "looking at the wall" : CAL_STEP[step] || "starting";
+};
+
+// What a turning run found: each way, what the robot counted against what the wall showed, and the true turn beside it where a simulator knows it.
+const CAL_LEFT_OFF = 0.5;     // percent: from here a left turn's error is worth saying, and there is no setting for it
+function calTurned(p, run) {
+  const m = run.measured, off = (w) => (w.wall_deg / w.odom_deg - 1) * 100;
+  const says = (w) => { const e = off(w); return Math.abs(e) < 0.05 ? "counted right" : `${Math.abs(e).toFixed(1)} in 100 ${e > 0 ? "more than it counted" : "less than it counted"}`; };
+  const deg = (v) => `${Math.abs(v).toFixed(1)}\u00b0`, truth = run.check?.turned_deg || null;
+  const row = (id, k, v, text) => h("tr", {}, h("td", { class: "k" }, k), h("td", { class: "v", id }, v), h("td", { class: "says" }, text));
+  const way = (name) => {
+    const w = m[name], t = truth?.[`${name}-${w.turns}`];
+    return [row(`cal-${name}`, `${w.turns} turns ${name}`, deg(w.wall_deg), `counted ${deg(w.odom_deg)}: ${says(w)}`),
+      t == null ? null : row(`cal-${name}-check`, "really turned", deg(t), "the simulator's truth, shown as a check only")];
+  };
+  return [h("table", { class: "t", id: "cal-result" }, h("tbody", {}, way("right"), way("left"),
+    row("cal-value", "Measured", run.value == null ? "none" : String(run.value), "the share of a right turn the gyro leaves out"),
+    row("cal-now", "Now", calFmt(run.current), p.sets))),
+  Math.abs(off(m.left)) >= CAL_LEFT_OFF ? h("div", { class: "hint", id: "cal-left-off" }, "Left turns are off too, and there is no setting for them yet: keeping this corrects right turns only.") : null];
+}
+
 // A repaint with nothing new is skipped: rebuilding the foot would drop an armed Keep or Discard between its two presses. Opening forces it.
 function calPaint(force) {
   const d = CAL.data, p = d && d.procedures.find((x) => x.id === CAL.proc);
@@ -244,7 +272,7 @@ function calPaint(force) {
   const field = (key, label, unit, attrs) => h("div", { class: "frow" }, h("label", { for: "cal-" + key }, label),
     h("input", { id: "cal-" + key, type: "number", step: "any", inputmode: "decimal", "data-fk": "cal:" + key, value: CAL.params[key] ?? "", disabled: live, ...attrs,
       oninput: (ev) => { CAL.params[key] = ev.target.value; } }), h("span", { class: "unit" }, unit));
-  const res = run && run.measured ? h("table", { class: "t", id: "cal-result" }, h("tbody", {},
+  const res = run && run.measured ? run.measured.right ? calTurned(p, run) : h("table", { class: "t", id: "cal-result" }, h("tbody", {},
     h("tr", {}, h("td", { class: "k" }, "Odometry read"), h("td", { class: "v" }, `${run.measured.odom_m} m`), h("td", { class: "says" }, "the robot's own, between its two marks")),
     h("tr", {}, h("td", { class: "k" }, "Reference"), h("td", { class: "v", id: "cal-ref" }, run.reference ? `${run.reference.distance_m} m` : "not known yet"),
       h("td", { class: "says" }, run.reference ? (run.reference.by === "truth" ? "the simulator's truth, read by the runner" : "the operator's tape") : "needs your tape reading")),
@@ -262,15 +290,15 @@ function calPaint(force) {
       icon(s.status === "done" ? "check" : "dot", s.status === "done" ? "ok" : s.status === "now" ? "now" : "na"),
       h("span", { class: "sr" }, s.status === "done" ? "done: " : s.status === "now" ? "now: " : "to do: "),
       h("span", { class: "what" }, s.text), h("span", { class: "val" }, CAL_WHO[s.who] || s.who)))),
-    live ? h("div", { class: "hint", id: "cal-live", "aria-live": "polite" }, `The robot is ${CAL_STEP[run.step] || "starting"}.`) : null,
+    live ? h("div", { class: "hint", id: "cal-live", "aria-live": "polite" }, `The robot is ${calDoing(run.step)}.`) : null,
     run && !live && run.reason ? h("div", { class: "sterr", id: "cal-reason" }, `${CAL_PHASE[phase] || phase}: ${run.reason}`) : null,
-    h("div", { class: "stform" }, field("seconds", "seconds", "s", { min: 2, max: 30 }), field("speed_mps", "speed", "m/s", { min: 0.05, max: p.params ? p.params.max_speed_mps : null })),
+    h("div", { class: "stform" }, CAL_FIELDS[p.id].map(([key, label, unit, attrs]) => field(key, label, unit, attrs(p)))),
     res, tape,
-    run && run.plausible === false ? h("div", { class: "sterr", id: "cal-implausible" }, `${run.value} is outside ${run.bounds[0]} to ${run.bounds[1]}: the robot was probably blocked or the tape misread. Run it again.`) : null,
+    run && run.plausible === false ? h("div", { class: "sterr", id: "cal-implausible" }, `${run.value} is outside ${run.bounds[0]} to ${run.bounds[1]}: ${run.measured?.right ? "nothing to correct, or not the wall it began at" : "the robot was probably blocked or the tape misread"}. Run it again.`) : null,
     writes ? [h("div", { class: "dim" }, phase === "kept" ? `Kept as version ${run.kept.version}. It changed:` : "Keeping it changes:"), writes] : null));
   const n = d.writable ? stNext() : null;
   setKids($("cal-foot"),
-    h("span", { id: "cal-note", class: "note" }, phase === "measured" ? (d.writable ? `Kept as version ${n}. It applies from the next goal, never during one.` : `Cannot be kept here: ${d.why_not}`) : ""),
+    h("span", { id: "cal-note", class: "note" }, phase === "measured" ? (d.writable ? run.measured?.right ? `Kept as version ${n}. It applies when the robot is next started.` : `Kept as version ${n}. It applies from the next goal, never during one.` : `Cannot be kept here: ${d.why_not}`) : ""),
     live ? h("button", { id: "cal-cancel", class: "btn", type: "button", "data-fk": "cal:cancel", onclick: () => calDo("POST", "/cancel", {}, "Cancel asked: the robot stops.") }, "Cancel the run") : null,
     run && !live && phase !== "kept" ? dangerous(h("button", { id: "cal-discard", class: "btn", type: "button", "data-fk": "cal:discard" }, "Discard"), () => calDo("DELETE", "", undefined, "The run is discarded."), "Press again to discard") : null,
     live ? null : calStartButton(p, run, phase),

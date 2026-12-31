@@ -290,4 +290,34 @@ check("a real robot with a table: `scale` and the table's entry are `real-measur
 check("_writes: a profile with no table gets `scale`; a table with no at_speed_mps gets its entry only",
       calibration._writes({"scale": 1.0}, 0.3, 0.9) == [(SCALE, 1.0, 0.9)] and calibration._writes({"by_speed": {"0.3": 0.9}}, 0.3, 0.8) == [(f"{TABLE}.0.3", 0.9, 0.8)])
 
+# --- turn_scale: the robot is its own reference ----------------------------------------------------------------------------------
+STATE4 = tmp / "inst-state-turn"
+Store(STATE4 / "profiles").seed("duck", REPO_FILE)
+write_installation(STATE4 / "profiles" / "duck", state=STATE4)
+CW = "localisation.odometry.gyro_cw_short"
+mc4, clock, BASE = serving(duck("turner", calibration={"turn": {"right": 1.005, "left": 0.999, "cw_short": 0.02}}), duck("blind", calibration={"turn": {"check": False}}),
+                           duck("exact", calibration={"turn": {"right": 1.0, "cw_short": 0.0}}), duck("none"))
+turn = lambda rid: call("POST", f"/robots/{rid}/calibration", {"procedure": "turn_scale"})
+listed = lambda rid: [x["id"] for x in call("GET", f"/robots/{rid}/calibration")["calibration"]["procedures"]]
+check("a robot that measures its turns lists turn_scale; one that does not is not told it lacks it", listed("turner") == ["odometry_scale", "turn_scale"] and listed("none") == ["odometry_scale"])
+turn("turner")
+r = finished("turner")["run"]
+want = round(1 - 0.98 / 1.005, 4)
+check("measured by itself: the value comes on top of what the robot corrected by while it turned, no tape is waited for", r["phase"] == "measured" and r["value"] == want and r["plausible"], r)
+check("the truth is beside it as a check, and is no reference", r["reference"] is None and r["check"]["turned_deg"]["right-10"] == -3618.0, (r["reference"], r["check"]))
+check("a tape is refused", call("POST", "/robots/turner/calibration/reference", {"distance_m": 2})["error"]["code"] == "measures_by_itself")
+kept = call("POST", "/robots/turner/calibration/keep", {})["run"]
+odo = json.loads((STATE4 / "profiles" / "duck" / "2.json").read_text())["variants"]["sim"]["localisation"]["odometry"]
+check("kept in the variant it runs, as measured, saying from when; the scale is left alone", kept["phase"] == "kept" and odo["gyro_cw_short"] == want and odo["provenance"]["gyro_cw_short"] == "sim-measured"
+      and odo["scale"] == 0.91 and "turn_scale" in odo["measured"] and "4.2 rad/s" in odo["measured"] and kept["kept"]["applies"] == "when the robot is next started"
+      and kept["writes"] == [{"path": CW, "from": None, "to": want}], (kept, odo))
+turn("turner")
+check("run again before the robot restarts: the same value, not one on top of the kept one", finished("turner")["run"]["value"] == want)
+turn("blind")
+r = finished("blind")["run"]
+check("with no simulator's truth it is measured all the same", r["phase"] == "measured" and r["check"] is None and r["value"] == want, r)
+turn("exact")
+r = finished("exact")["run"]
+check("a gyro that leaves nothing out: nothing to keep", r["value"] == 0 and r["plausible"] is False and call("POST", "/robots/exact/calibration/keep", {})["error"]["code"] == "implausible", r)
+
 finish("test_calibration_api")

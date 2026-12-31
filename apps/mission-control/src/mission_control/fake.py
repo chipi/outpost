@@ -332,12 +332,16 @@ class FakeNavigator:
     # --- calibration (contract 1.3): odometry_scale as arithmetic, over the clock; no motion --------------------------------------
 
     def calibration_list(self) -> list:
-        return [{"id": "odometry_scale", "params": {"speed_mps": 0.3, "seconds": 8.0, "max_speed_mps": 0.3}}]
+        turn = [{"id": "turn_scale", "params": {"yaw_rad_s": 4.2}}] if self.calibrates.get("turn") else []
+        return [{"id": "odometry_scale", "params": {"speed_mps": 0.3, "seconds": 8.0, "max_speed_mps": 0.3}}] + turn
 
     def calibration_start(self, procedure: str, params: dict) -> dict:
         c = self.cal
         if (self.run is not None and self.run.state == "running") or (c is not None and c["state"] == "running"):
             return {"error": {"code": "busy", "message": "a goal or a calibration is running here"}}
+        if procedure == "turn_scale" and self.calibrates.get("turn"):
+            self.cal = {"state": "running", "procedure": procedure, "params": {"yaw_rad_s": float(params.get("yaw_rad_s", 4.2))}, "t0": self.clock(), "wall": time.time_ns()}
+            return {"ok": True, "procedure": procedure, "params": self.cal["params"]}
         if procedure != "odometry_scale":
             return {"error": {"code": "unknown_procedure", "message": f"no procedure {procedure!r} (it has ['odometry_scale'])"}}
         p = {"speed_mps": float(params.get("speed_mps", 0.3)), "seconds": float(params.get("seconds", 8.0))}
@@ -353,6 +357,8 @@ class FakeNavigator:
         c = self.cal
         if c is None:
             return {"state": "idle", "procedure": None, "step": None, "reason": None, "params": None, "measured": None, "marks": []}
+        if c["procedure"] == "turn_scale":
+            return self._turned(c)
         secs = c["params"]["seconds"]
         if c["state"] == "running" and self.clock() - c["t0"] >= secs:
             c["state"] = "done"
@@ -364,6 +370,20 @@ class FakeNavigator:
             out["marks"] = [{"name": "start", "wall_ns": c["wall"], "odom": [0.0, 0.0]},
                             {"name": "end", "wall_ns": c["wall"] + int(secs * 1e9), "odom": [out["measured"]["odom_m"], 0.0]}]
             out["reference"] = {"by": "truth", "distance_m": round(walked, 4), "from": [0.0, 0.0], "to": [walked, 0.0]} if self.calibrates.get("truth", True) else None
+        return out
+
+    def _turned(self, c: dict) -> dict:
+        """turn_scale, 2 s of the clock: `turn` is {right, left: the ratios it finds, cw_short, check: the truth beside it}."""
+        t = {"right": 1.005, "left": 1.0, "cw_short": 0.02, "check": True, **(self.calibrates["turn"] if isinstance(self.calibrates["turn"], dict) else {})}
+        if c["state"] == "running" and self.clock() - c["t0"] >= 2.0:
+            c["state"] = "done"
+        out = {"state": c["state"], "procedure": c["procedure"], "step": "right: turning 3" if c["state"] == "running" else None, "reason": c.get("reason"), "params": c["params"],
+               "measured": None, "marks": []}
+        if c["state"] == "done":
+            way = lambda k: {"turns": 10, "odom_deg": 3600.0, "wall_deg": round(3600.0 * t[k], 2), "ratio": t[k], "seconds": 16.0}    # noqa: E731
+            out["measured"] = {"right": way("right"), "left": way("left"), "cw_short": t["cw_short"], **c["params"]}
+            if t["check"]:
+                out["check"] = {"by": "truth", "turned_deg": {"right-10": -round(3600.0 * t["right"], 2), "left-10": round(3600.0 * t["left"], 2)}}
         return out
 
     def calibration_cancel(self) -> None:

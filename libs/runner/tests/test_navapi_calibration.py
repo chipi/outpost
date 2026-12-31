@@ -50,7 +50,33 @@ def runner(truth):
 
 MARKS = [{"name": "start", "wall_ns": T0 + 2 * STEP_NS, "odom": [0, 0]}, {"name": "end", "wall_ns": T0 + 17 * STEP_NS, "odom": [0.8, 0]}]
 DONE = {"state": "done", "procedure": "odometry_scale", "measured": {"odom_m": 0.8}, "marks": MARKS}
+LEGS = [{"name": n, "wall_ns": T0 + k * STEP_NS} for n, k in (("right-1-start", 0), ("right-1-end", 8), ("left-1-start", 10), ("left-1-end", 18))]
+TURNED = {"state": "done", "procedure": "turn_scale", "measured": {"right": {"ratio": 1.005}}, "marks": LEGS}
+
+
+class Spinner(Sampler):
+    """Turns right 0.2 rad a sample to the tenth, then left 0.3."""
+
+    def start(self):
+        for i in range(21):
+            yaw = -0.2 * i if i <= 10 else -2.0 + 0.3 * (i - 10)
+            self.on_sample(types.SimpleNamespace(wall_ns=T0 + i * STEP_NS, pose=(0.0, 0.0, yaw), z=0.3, quat=(1, 0, 0, 0)))
+        return self
+
+
 try:
+    navapi.Sampler, r = Spinner, runner(True)
+    answers.update({"calibration.start": lambda: {"ok": True}, "calibration.status": lambda: dict(TURNED)})
+    r.call("calibration.start", {"procedure": "turn_scale"})
+    st = r.call("calibration.status", {})
+    check("a procedure that is its own reference gets the truth's turns as `check`, leg by leg, and no reference", "reference" not in st and st["check"] == {"by": "truth", "turned_deg": {
+          "right-1": round(-1.6 * 57.29578, 2), "left-1": round(2.4 * 57.29578, 2)}} and r.call("calibration.status", {})["check"] == st["check"], st)
+    r = runner(False)
+    st = r.call("calibration.status", {})
+    check("... and with no truth neither: what it answers is the navigator's", st == TURNED, st)
+    navapi.Sampler = Sampler
+    made.clear()
+    asked.clear()
     r = runner(True)
     answers.update({"calibration.list": lambda: {"procedures": [{"id": "odometry_scale"}]}, "calibration.start": lambda: {"ok": True},
                     "calibration.status": lambda: {"state": "running", "step": "walk"}, "calibration.cancel": lambda: {"ok": True}})

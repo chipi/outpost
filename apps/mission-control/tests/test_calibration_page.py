@@ -54,7 +54,7 @@ def duck(rid, **adapter):
     return RobotConfig({"id": rid, "robot": "duck", "variant": "sim", "adapter": {"type": "fake", **adapter}})
 
 
-mc = MissionControl([duck("duck-1"), duck("duck-tape", calibration={"truth": False})], state_dir=tmp / "state")
+mc = MissionControl([duck("duck-1"), duck("duck-tape", calibration={"truth": False}), duck("turner", calibration={"turn": {"left": 0.99}})], state_dir=tmp / "state")
 srv = serve(mc, "127.0.0.1", 0)
 BASE = f"http://127.0.0.1:{srv.server_address[1]}"
 threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -252,6 +252,25 @@ with sync_playwright() as p:
         check("a drawer of Calibration does not stay open on another tab", drawer().count() == 0)
 
     check("no script error and no console error in the whole session (a 4xx the page was told about is not one)", [e for e in errors if "status of 4" not in e] == [], errors)
+    # --- turning: the robot is its own reference -----------------------------------------------------------------------------------------
+    with soft("turning"):
+        open_page(90, "turner")
+        page.click("#cal-open-turn_scale")
+        page.locator("#cal-drawer").wait_for()
+        check("turning asks for its speed only, and says to face a wall", page.input_value("#cal-yaw_rad_s") == "4.2" and page.locator("#cal-seconds").count() == 0
+              and "facing it" in page.locator("#cal-steps").inner_text())
+        page.click("#cal-start")
+        wait(page, "document.querySelector('#cal-live')?.textContent.includes('turning right, 3 turns')")
+        page.locator("#cal-result").wait_for(timeout=9000)
+        said = page.locator("#cal-result").inner_text()
+        check("the result: each way against the wall, the truth as a check, the value and the one now", "0.5 in 100 more than it counted" in said and "1.0 in 100 less" in said
+              and "shown as a check only" in said and page.locator("#cal-value").inner_text() == "0.0249" and page.locator("#cal-tape-row").count() == 0, said)
+        check("left turns that are off are said, with no setting for them", page.locator("#cal-left-off").is_visible())
+        check("it can be kept, and says from when it applies", page.locator("#cal-keep").is_enabled() and "next started" in page.locator("#cal-note").inner_text(), page.locator("#cal-note").inner_text())
+        check("no sideways scrolling with the result at 390 px", no_scroll())
+        page.screenshot(path=str(SHOTS / "calibration-turning-phone.png"))
+        page.set_viewport_size({"width": 1440, "height": 900})
+        page.screenshot(path=str(SHOTS / "calibration-turning.png"))
     browser.close()
 
 srv.shutdown()

@@ -36,6 +36,9 @@ MAX_GAP_NS = 100_000_000       # a sample farther than this from a tick is not t
 PART_LAG_S = 1.0               # with a reader's part, the payload's records are copied this long after they were written (see add_part)
 
 
+TURN_GAP_NS = 400_000_000      # a robot that turns 4 rad/s turns half a turn in about twice this
+
+
 class TruthLog:
     """The truth samples, (wall_ns, pose [x, y, yaw], z, quat [w, x, y, z]) in wall-clock order, looked up by nearest."""
 
@@ -65,6 +68,19 @@ class TruthLog:
             self._fh.write(json.dumps(s) + "\n")
             if not self._behind:
                 self._fh.flush()
+
+    def turned(self, from_ns: int, to_ns: int) -> float | None:
+        """How far the robot turned between two instants, radians, left positive, whole turns counted: None with no sample near both, or where two samples are too far apart in time
+        to tell which way it went between them."""
+        a, b = (min(range(len(self.ns)), key=lambda i: abs(self.ns[i] - t), default=None) for t in (from_ns, to_ns))
+        if a is None or b <= a or max(abs(self.ns[a] - from_ns), abs(self.ns[b] - to_ns)) > TURN_GAP_NS:
+            return None
+        total = 0.0
+        for i in range(a, b):
+            if self.ns[i + 1] - self.ns[i] > TURN_GAP_NS:
+                return None
+            total += math.remainder(self.samples[i + 1]["pose"][2] - self.samples[i]["pose"][2], math.tau)
+        return total
 
     @property
     def last_ns(self) -> int | None:

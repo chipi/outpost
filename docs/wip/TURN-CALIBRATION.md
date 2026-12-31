@@ -1,7 +1,9 @@
 # A turning calibration for the camera robot (design, 2026-12-31)
 
-**Status:** design, for the Robotics lab's read. Nothing here is built. The operator's go of
-2026-12-31 covers building it in Mission Control and running it in the simulator.
+**Status:** design, read by the Robotics lab on 2026-12-31 with its corrections in. Built on
+branch `turn-calibration`; not yet proven in the simulator.
+The operator's go of 2026-12-31 covers building it in Mission Control and running it in the
+simulator.
 
 It is the `rotation_drift` motion that RFC-0034 lists and nobody built, for a robot with a gyro
 and a depth camera.
@@ -18,22 +20,29 @@ simulator's number, so it is a diagnosis and not a setting.
 The robot stands 1 to 2 m from a flat wall at least 2 m wide, with room to turn. The operator
 places it.
 
-1. Stand still. Read the gyro's drift, and fit a line to the wall in several depth views.
+1. Stand still, long enough for the connector to learn the gyro's drift, and fit a line to the
+   wall in several depth views.
 2. Turn right once on the spot, by its own odometry. Stand, and fit the wall again.
-3. Work out a first correction, then turn right ten times with it and fit the wall again.
-4. The same to the left, one turn and then ten.
+3. Work out a first correction. Turn right three times, correct again, then ten times.
+4. The same to the left: one turn, three, ten.
 
-One turn comes first because walls repeat every 90 degrees: an error of 2.5 in 100 is 9 degrees
-after one turn and 90 after ten, where the robot would take the next wall for the first. A result
-is refused when the correction still to be found could reach 45 degrees.
+It turns at the speed the robot drives its turns with, and the result names that speed: a gyro can
+be short by another share at another speed.
+
+The steps grow because walls repeat every 90 degrees: an error of 2.5 in 100 is 9 degrees after
+one turn and 90 after ten, where the robot would take the next wall for the first. By the table
+below, one turn leaves at most about 9 degrees of doubt over three turns, and three leave about 10
+over ten: each more than four standard deviations from the 45 where the wrong wall begins. A step
+is refused when its doubt could reach 45 degrees.
 
 It fails, and says why, when: no straight wall is seen, the wall's distance changed by more than a
 set limit, the wheels stop turning, or the two fits of one stand disagree.
 
 ## The value
 
-- For each direction: turned by the wall, divided by turned by the odometry. The drift read while
-  standing is reported, and taken off for the time the turn took.
+- For each direction: turned by the wall, divided by turned by the odometry. The connector takes
+  the drift off already (`GyroRest`), so it is not taken off again. The result says how long the
+  turns took, since what is left of the drift acts over that time.
 - Right turns give a new `localisation.odometry.gyro_cw_short`, worked out from the running value
   and this ratio.
 - Left turns have no setting. Their ratio is shown. Outside a limit, the page says that a setting
@@ -56,9 +65,9 @@ will look better than this. A real OAK camera on a blank wall is not measured.
 ## Who does what
 
 - **The navigator** drives the motion and fits the wall from its own depth views. Its `measured`
-  holds the turns by the odometry and by the wall, the drift and the fits' spread. It never reads
-  the truth. The procedure lives in `navcore`, offered only by a robot whose profile has a gyro
-  correction and a depth camera.
+  holds the turns by the odometry and by the wall, the seconds they took and the fits' spread. It
+  never reads the truth. The procedure lives in `navcore`, offered only by a robot whose profile
+  has a gyro correction and a depth camera.
 - **The referee** has the simulator's truth. For this procedure it gives the turn between the
   marks as `check`, never as `reference`: Mission Control shows it beside the result and works no
   value out from it.
@@ -76,13 +85,19 @@ at its start, so the page must say that the value applies after the connector's 
 ## The proof
 
 1. Unit tests: the wall fit, the 90-degree trap, each refusal, and the rule from ratio to setting.
-2. In the simulator, with the correction at 0, at 0.02 and at 0.04: each must find the same value,
-   and agree with `check` within 0.1 in 100.
+2. In the simulator, in a made room with one free wall, with the correction at 0, at 0.02 and at
+   0.04: each must find the same value, and agree with `check` within 0.1 in 100. One more with
+   noise put on the depth picture. Then one from a start in `apartment`, to see the fit refuse or
+   cope with furniture; the proof is the made room's.
 3. The operator sees the number before it goes into the committed profile.
 4. A square, driven once each way, as a test of the result. Then the five routes and new drives.
 
-## Open, for the lab
+The five replayed routes' numbers above are no part of the acceptance: they used the simulator's
+turn.
 
-1. Does `check` need a contract version of its own, or does it go into 1.18?
-2. Is `navcore` the right home, or the robot's kit?
-3. The scene: a made room with one free wall, or a start pose in `apartment`?
+## Settled with the lab
+
+1. `check` is an optional field of the contract: in 1.18 if both reach main together, else in the
+   next version. An older reader must not break on it, and a test says so.
+2. The procedure lives in `navcore`, offered by what the profile has and never by a robot's name.
+   The duck's stays in its kit, unchanged. A robot without the two sensors lists what it does today.

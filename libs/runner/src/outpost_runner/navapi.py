@@ -473,6 +473,9 @@ class GoalWatch:
         return out
 
 
+SELF_MEASURED = ("turn_scale",)       # the procedures whose own sensors are their reference: the truth is shown beside them only
+
+
 class CalibrationWatch:
     """The truth over one calibration (contract 1.3): sampled from the call that starts it, read at the marks the navigator names when
     it is done. The reference a procedure is evaluated by: how far the robot went between its first mark and its last, by the host's truth."""
@@ -491,6 +494,17 @@ class CalibrationWatch:
                               "to": b["pose"][:2]}
         return self.reference
 
+    def check_of(self, marks: list) -> dict | None:
+        """What the truth says the robot turned over each pair of marks `<name>-start` and `<name>-end`: shown beside a procedure that measures its turns by itself, never what
+        its value is worked out from."""
+        turns = {}
+        for a, b in zip(marks, marks[1:]):
+            if a["name"].endswith("-start") and b["name"] == a["name"].removesuffix("start") + "end":
+                turned = self.log.turned(a["wall_ns"], b["wall_ns"])
+                if turned is not None:
+                    turns[a["name"].removesuffix("-start")] = round(math.degrees(turned), 2)
+        return {"by": "truth", "turned_deg": turns} if turns else None
+
     def stop(self) -> None:
         if not self.stopped:
             self.stopped = True
@@ -500,6 +514,7 @@ class CalibrationWatch:
 class NavRunner:
     _starts = 0                # how many navigators this referee has started
     placing = False             # True while the navigator is stopped for a restart of the simulator (runner.place): its methods answer {error: placing}
+    check: dict | None = None         # what the truth says of a procedure that measures by itself, kept for later polls
     placement: dict | None = None     # runner.place's state, the one `runner.status` keeps (None until the first)
     host_service: HostService | None = None
     reader: str | None = None           # the reader's control address (set at start): the referee records for each goal over it
@@ -1150,11 +1165,17 @@ class NavRunner:
         reply = self.api(method, p)
         if method == "calibration.start" and isinstance(reply, dict) and reply.get("ok"):
             self._calibration_stop()
+            self.check = None
             if self.has_truth:
                 self.calibration = CalibrationWatch(self.host)
         elif method == "calibration.status" and isinstance(reply, dict) and reply.get("state") in CALIBRATION_ENDS:
             if reply["state"] == "done":
-                reply = {**reply, "reference": self.calibration.reference_of(reply.get("marks") or []) if self.calibration else None}
+                marks = reply.get("marks") or []
+                if reply.get("procedure") in SELF_MEASURED:
+                    self.check = self.check or (self.calibration.check_of(marks) if self.calibration else None)
+                    reply = {**reply, **({"check": self.check} if self.check else {})}
+                else:
+                    reply = {**reply, "reference": self.calibration.reference_of(marks) if self.calibration else None}
             self._calibration_stop()
         return reply
 

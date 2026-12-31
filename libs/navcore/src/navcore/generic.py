@@ -10,7 +10,8 @@ robot's name (the profile's `id`: the first part of its runs' keys), the run's r
 robot's `move_limited_by`, the joints its profile names (`joints.names`: those its state carries an angle for, in the order of its `joints` list; none for
 a profile that names none) and no IMU or body (a robot whose state carries none, and nothing here checks that against its state), and its sensor's
 frames are `range_frame` records (a 1-D range sensor: `navcore.runlog.RANGE_FRAME`). The robot has no recovery to attempt
-(`MAX_ATTEMPTS` 0: none is measured for it, and the numbers of a recovery are a robot's), no calibration procedure and no map service.
+(`MAX_ATTEMPTS` 0: none is measured for it, and the numbers of a recovery are a robot's) and no map service. It has one calibration procedure,
+`navcore.turncal`, when its profile has a gyro and it is given views of distances (`--view`); else none.
 
 `--map SOCK` is the map the robot draws itself (RFC-0069): the socket of the mapping process, handed to the navigator as `sockets["map"]`, and the localisation is the profile's `plugins.localisation_live`
 (else its `plugins.localisation`) in place of `plugins.localisation`. Without it nothing changes.
@@ -23,7 +24,7 @@ import dataclasses
 import types
 from pathlib import Path
 
-from navcore import plugins, recovery, runlog
+from navcore import plugins, recovery, runlog, turncal
 from navcore import server as core
 from navcore.clock import use
 from navcore.interfaces import RobotKit
@@ -114,6 +115,18 @@ class NavServer(core.NavServer):
 
     def range_sensing(self):
         return kit(self.profile(), self.live).load_plugins(self.profile())["range_sensing"]
+
+    def calibration_procedures(self) -> list:
+        profile = self.profile()
+        return [{"id": turncal.PROCEDURE, "params": turncal.params(profile, {})}] if turncal.offered(profile, self.links) else []
+
+    def calibration_params(self, procedure: str, given: dict) -> dict:
+        if procedure != turncal.PROCEDURE or not self.calibration_procedures():
+            raise KeyError(procedure)
+        return turncal.params(self.profile(), given)
+
+    def new_calibration(self, procedure: str, params: dict):
+        return turncal.TurnCalibration(self.links, self.client, params)
 
 
 def main() -> None:
