@@ -8,10 +8,12 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 from common import check, finish
+from corepath import Stack
 from runfile.parentwatch import started_at
 
 HERE = Path(__file__).resolve().parent
@@ -60,4 +62,21 @@ finally:
             os.killpg(g, signal.SIGKILL)
     if tmp is not None:
         shutil.rmtree(tmp, True)
+
+# a failed night's recordings outlive its scratch folder when a folder for them is named, and only then
+root = Path(tempfile.mkdtemp(prefix="kept-"))
+s = object.__new__(Stack)
+s.tmp = root / "np-abc"
+for name in ("data/runs/duck/apartment/mc1/run.mcap", "state/host/duck-pollen/sim/duck-a.log", "state/index.sqlite"):
+    (s.tmp / name).parent.mkdir(parents=True, exist_ok=True)
+    (s.tmp / name).write_text(name)
+os.environ.pop("CORE_PATH_KEPT", None)
+s._keep_recordings()
+check("with no folder named nothing is kept", sorted(p.name for p in root.iterdir()) == ["np-abc"])
+os.environ["CORE_PATH_KEPT"] = str(root / "kept")
+s._keep_recordings()
+got = sorted(str(p.relative_to(root / "kept" / "np-abc")) for p in (root / "kept").rglob("*") if p.is_file())
+check("the runs and the programs' logs are kept, each at its place, and no more", got == ["data/runs/duck/apartment/mc1/run.mcap", "state/host/duck-pollen/sim/duck-a.log"], got)
+del os.environ["CORE_PATH_KEPT"]
+shutil.rmtree(root, True)
 finish("STACK CUT OFF")
