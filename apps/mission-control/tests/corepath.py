@@ -26,7 +26,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from common import check
+from common import check, failures
 from runfile import childenv, parentwatch
 from runfile.scratch import SCRATCH_CANDIDATES, SCRATCH_ENV, SCRATCH_MIN_BYTES, SCRATCH_MIN_INODES, _fstype, free_port, scratch_root  # noqa: F401 - moved to runfile.scratch (a pass shares it); the tests name them here
 
@@ -261,9 +261,27 @@ class Stack:
         left = self.leftovers() if self.tmp is not None else {}
         if left:
             print(f"core path: programs of {self.tmp} still running after the stack stopped (pid: command): {left}; the folder is kept", flush=True)
-        elif self.tmp is not None and not self.keep:
+        if self.tmp is not None and (failures or any(exc)):
+            self._keep_recordings()
+        if self.tmp is not None and not left and not self.keep:
             shutil.rmtree(self.tmp, True)
         return False
+
+    def _keep_recordings(self) -> None:
+        """A failed session's recordings and its programs' logs copied to $CORE_PATH_KEPT (the nightly's), which would go with the scratch folder: the control loop's rate is in them."""
+        to = os.environ.get("CORE_PATH_KEPT")
+        if not to:
+            return
+        to = Path(to) / self.tmp.name
+        try:
+            for f in [*(self.tmp / "data" / "runs").rglob("*"), *self.tmp.rglob("*.log")]:
+                if f.is_file():
+                    there = to / f.relative_to(self.tmp)
+                    there.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy(f, there)
+            print(f"core path: the recordings of this failed session are in {to}", flush=True)
+        except OSError as exc:
+            print(f"core path: the recordings were not all kept: {exc}", flush=True)
 
     def _start(self, name: str, argv: list, env: dict) -> subprocess.Popen:
         p = subprocess.Popen(argv, stdout=open(self.tmp / f"{name}.log", "w"), stderr=subprocess.STDOUT, start_new_session=True, env=env)

@@ -94,6 +94,11 @@ echo "load guard: $(load) below $LOAD_MAX after ${waited}s"
 export TMPDIR=$NIGHTLY_TMP
 unset OUTPOST_INSTALLATION OUTPOST_SIM_LOCK_HELD
 cd "$REPO" || exit 1
+# what the machine did in each second, and a failed target's recordings: a moment when the control loop ran slow cannot be explained from a log (busy.py). Neither decides anything.
+BUSY=$OUT/busy.jsonl
+python3 "$REPO/scripts/nightly/busy.py" record "$BUSY" &
+busy=$!
+export CORE_PATH_KEPT=$OUT/kept
 rc=0
 for t in "${TARGETS[@]}"; do
   robot=${t#*ROBOT=}; robot=${robot%% *}
@@ -111,6 +116,9 @@ make test-core-path ROBOT=$PAYLOAD_ROBOT ENV=mujoco "ARGS=--only payload --paylo
 code=$?
 echo "=== make $PAYLOAD_TARGET EXIT=$code ($(grep -c '^PASS' "$OUT/$name.log") PASS lines, $(grep -c '^FAIL' "$OUT/$name.log") FAIL lines); log $OUT/$name.log"
 [ "$code" -eq 0 ] || rc=1
+kill "$busy" 2>/dev/null
+python3 "$REPO/scripts/nightly/busy.py" read "$BUSY" 5 | sed 's/^/NIGHTLY BUSY /'
+[ ! -d "$CORE_PATH_KEPT" ] || echo "NIGHTLY KEPT the recordings of the targets that failed: $CORE_PATH_KEPT"
 stale=0
 while read -r line; do
   [ -n "$line" ] || continue

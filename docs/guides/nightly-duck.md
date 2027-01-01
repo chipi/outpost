@@ -67,6 +67,14 @@ registration was refused.
   `LOAD_MAX` and `LOAD_WAIT_S` change it for one run, not the unit.
 - **Logs** are `$NIGHTLY_DIR/<date>/nightly.log` and one log per target
   (`test-core-path-<robot>.log`). Nothing is uploaded.
+- **What the machine did** is in `busy.jsonl` beside them, one line a second
+  (`scripts/nightly/busy.py`): each processor's load, and for each thread of the simulated robot how
+  long it waited for a processor though it could run. `python3 scripts/nightly/busy.py read
+  <busy.jsonl>` names the worst seconds and what ran beside them; the night prints five as `NIGHTLY
+  BUSY`. It decides nothing. The times are UTC.
+- **A failed target's recordings** and its programs' logs are copied to `kept/`, since the scratch
+  folder is removed. The control loop's rate is in each run (`loop_hz`, `loop_missed`): `missed`
+  counts ticks whose own work took too long, so a low rate without it is a loop that woke late.
 
 `scripts/nightly/nightly-sim.sh --dry-run` prints the plan and the guard's reading and starts
 nothing. `make test-makefile` runs `scripts/test_nightly.py`, which pins the guard (a loaded
