@@ -1,11 +1,11 @@
 ---
 name: challenge-batch
-description: Run and score a navigator challenge batch as an experiment - freeze the scenario set, run one batch per arm on the same seeds, turn each batch's run folders into a scores JSONL, import it with evh import-run under the run's build identity, and read evh comparison-show. At least 10 scenarios per arm, one primary metric (success), collisions as a safety limit. Use when asked to "run a challenge batch", "compare rules and learned", "is the learned controller better", "score these runs", "import the batch into robotics-evals", "run c22 ten times", or before any claim that one arm beats another. Do not use for reading one run (robotics-run-read) or for the simulator rules alone (sim-run, which this builds on).
+description: Run and score a navigator challenge batch as an experiment - freeze the scenario set, run one batch per arm on the same seeds, turn each batch's run folders into a scores JSONL, import it with evh run import under the run's build identity, and read evh comparison show. At least 10 scenarios per arm, one primary metric (success), collisions as a safety limit. Use when asked to "run a challenge batch", "compare rules and learned", "is the learned controller better", "score these runs", "import the batch into robotics-evals", "run c22 ten times", or before any claim that one arm beats another. Do not use for reading one run (robotics-run-read) or for the simulator rules alone (sim-run, which this builds on).
 metadata:
   permissions:
     read: [robots/duck/runs, "/work/robotics-evals/data", libs/runner]
     write: ["a scores JSONL named with --out", "robotics-evals data/ only through evh, and only when the operator asked for the evaluation"]
-    execute: [scripts/batch_scores.py, "evh (import-run, comparison-show)", "outpost-runner challenge and outpost-runner scenarios, under sim-run's lock"]
+    execute: [scripts/batch_scores.py, "evh (run import, comparison show)", "outpost-runner challenge and outpost-runner scenarios, under sim-run's lock"]
 ---
 
 # challenge-batch
@@ -19,7 +19,7 @@ and reading are read only.
    `uv run outpost-runner scenarios export --challenges 4,14,15 --seeds 1-5 --depth-impairment 1
    --out DIR` writes one
    canonical JSON per scenario and a manifest (no simulator). It becomes a robotics-evals dataset
-   (`evh dataset-create`, `docs/DATASET-SPEC.md`).
+   (`evh dataset create`, `docs/DATASET-SPEC.md`).
    An existing one: `/work/robotics-evals/data/datasets/avoidance_v1.json` (30 items: 6 challenges x
    seeds 1-5, sensor seed = scene seed).
    A set is frozen when its file hashes are in the dataset; never edit one, make `_v2`.
@@ -37,14 +37,14 @@ and reading are read only.
 3. **Score each arm.**
    `scripts/batch_scores.py <arm folder> --dataset <dataset json> --arm <name> --out <arm>.scores.jsonl`.
 4. **Import** (writes into robotics-evals; only when the operator asked for this evaluation):
-   `EVH_FOR=person:<operator> evh import-run --dataset-id D --system-id ARM --scores F
+   `EVH_FOR=person:<operator> evh run import --dataset D --system ARM --scores F
    --primary-metric success --metric-kind stand_still=descriptive --metric-kind
-   pivot_fail=descriptive --build-ref '<id>' --source '<command line>' --scorer-id
+   pivot_fail=descriptive --build-ref '<id>' --source '<command line>' --scored-by
    batch_scores@<commit that last changed the script> --scorer-file <path of batch_scores.py> --by
    agent:<name>`.
    `--build-ref` is the id the script prints: the runs' `build.id` without the trailing
    `-s<sensor seed>`. A run with no build is not imported.
-5. **Compare.** `evh comparison-show --runs rules,learned --baseline rules --metric success` (add
+5. **Compare.** `evh comparison show --runs rules,learned --baseline rules --metric success` (add
    `--cluster scene` for several seeds of one scene).
 6. **Explain.** `run-analysis` over both arms' folders before reporting: it names every setting that
    differs between the arms, and why each failed run failed.
@@ -65,8 +65,8 @@ nothing); every `evh` in this skill means that file.
    apart from the sensor seed, none dirty.
 2. Each run's `clock.rtf` at least 0.95 and `truth_copy.unpaired` 0 (a slow simulator gives
    `pass: null`, which the script refuses).
-3. `evh import-run` printed `imported ...: N/N items` (not "subset" unless that was the plan).
-4. `comparison-show` gives delta, p, wins and losses and a 95% interval. A leader without the
+3. `evh run import` printed `imported ...: N/N items` (not "subset" unless that was the plan).
+4. `comparison show` gives delta, p, wins and losses and a 95% interval. A leader without the
    interval and the collision count is not a result.
 5. Collisions: the safety limit (goal axis `limit: 0` or `baseline`, `docs/EVAL-HARNESS-0.8.1.md`
    section 4) holds for the arm that "wins".
@@ -88,6 +88,6 @@ Read the three together: "9 of 10 passed" is a rate, not a comparison.
 
 Explore batches (`outpost-runner explore`, `explore_score`) have another format and are not scored
 here; the Hugging Face upload of run files
-(`_hub_revision`); a goal's creation (`evh goal-new`, not run here); sequential tests; real-robot
+(`_hub_revision`); a goal's creation (`evh goal create`, not run here); sequential tests; real-robot
 batches. `references/batch-notes.md` has the
 score columns and what the sources got wrong.

@@ -5,7 +5,7 @@
 `{"item_id", "success" 1/0, "collisions" 1/0, "falls" 1/0, "min_clearance", "time_s", "stops",
 "_run", "_ticks_sha256", "_build"}`.
 Every key but `item_id` is a metric; a key starting with `_` is metadata; finite numbers only, no
-booleans. Accepted by `evh import-run`
+booleans. Accepted by `evh run import`
 0.8.1 (tested in a scratch copy of robotics-evals, subset import:
 `imported ...: 1/30 items (subset), 6 metric(s), success=1.0`).
 
@@ -28,8 +28,8 @@ in result.json.
 
 ```bash
 uv run outpost-runner scenarios export --challenges 4,14,15,2,3,1 --seeds 1-5 --depth-impairment 1 --out /work/robotics-evals/data/sources/avoidance-v1
-EVH_FOR=person:<operator> evh import-run ...        # --by agent:<name> needs EVH_FOR; without it: "an agent (claude) acts for a person"
-evh comparison-show --runs rules,learned,guarded --baseline rules --metric success
+EVH_FOR=person:<operator> evh run import ...        # --by agent:<name> needs EVH_FOR; without it: "an agent (claude) acts for a person"
+evh comparison show --runs rules,learned,guarded --baseline rules --metric success
 ```
 
 ## What the sources got wrong or stale (found while writing this skill)
@@ -41,7 +41,7 @@ evh comparison-show --runs rules,learned,guarded --baseline rules --metric succe
   run recorded no commit". `KEEP` already lists `build`; the `identity` test should read it. Its
   README line "None records the commit it ran from" is true of the existing 85 runs.
 - The task text and RESEARCH-S1-S4 name "the Observatory's `import-run`". The Observatory's command
-  is `observatory import`; `import-run` is `evh`'s.
+  is `observatory import`; `run import` is `evh`'s.
 - `--local-controller` is gone (RFC-0044 step 6b, 2026-12-20): a learned controller is a stored
   profile version naming it, run with `--profile-version`.
 - `robots/duck/runs/c23-ten` holds 3 runs, not ten (`ten-progress.log` ends `CH23 EXIT=143`).

@@ -266,8 +266,8 @@ repository for that, on eval-harness 0.8.1.
   (`robotics-evals docs/EVAL-HARNESS-0.8.1.md`, "Our build identity"). The `ctrl` part is
   `learned@<8 of the model's sha256>`, so a result names the exact model.
 - **Scores.** One row per scenario per arm: success, collisions, minimum clearance, time, stops,
-  falls. They go in with `evh import-run`.
-- **The comparison.** `evh comparison-show` pairs the arms by scenario: a paired test, a difference,
+  falls. They go in with `evh run import`.
+- **The comparison.** `evh comparison show` pairs the arms by scenario: a paired test, a difference,
   a 95 % interval (none at 5 items or fewer, exact p up to 30 items). The primary metric is
   `success`; collisions is a safety limit; the rest is descriptive.
 - **The verdict.** If the learned arm does not beat the rules on `success` without more collisions,

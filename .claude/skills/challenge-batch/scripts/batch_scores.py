@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turn one arm's batch of challenge runs into the scores JSONL `evh import-run` reads (one row per scenario), and say whether the batch can
+"""Turn one arm's batch of challenge runs into the scores JSONL `evh run import` reads (one row per scenario), and say whether the batch can
 be imported. Read only on the runs; writes only the --out file you name. Starts no simulator, runs no `evh`.
 
     batch_scores.py robots/duck/runs/c22-ten --out /tmp/rules.scores.jsonl
@@ -22,7 +22,7 @@ A run is a folder with a result.json (outpost-runner challenge writes it) and it
 
 Checks, each printed: the number of items (--min-items, default 10), a scene run twice, runs not in the dataset, dataset items with no run,
 a run with no verdict, and the build identity (every run has one; they agree apart from the trailing -s<sensor seed>; none is dirty).
-Ends `BATCH-SCORES PASS` or `FAIL`; exit 0 / 1 (a problem) / 2 (usage). On PASS it prints the `--build-ref` to give `evh import-run`.
+Ends `BATCH-SCORES PASS` or `FAIL`; exit 0 / 1 (a problem) / 2 (usage). On PASS it prints the `--build-ref` to give `evh run import`.
 Standard library only."""
 
 from __future__ import annotations
@@ -113,7 +113,7 @@ def main() -> int:
         return 2
     mapping = scene_to_item(a.dataset) if a.dataset else None
     if mapping is None:
-        notes.append("no --dataset: item ids are the scene ids, so the scenario set is NOT frozen; import needs a frozen dataset (evh dataset-create)")
+        notes.append("no --dataset: item ids are the scene ids, so the scenario set is NOT frozen; import needs a frozen dataset (evh dataset create)")
 
     same_sensor_seed = bool(a.dataset) and "sensor seed = scene seed" in json.loads(a.dataset.read_text()).get("description", "")
     sensor_wrong = []
@@ -178,7 +178,7 @@ def main() -> int:
     have = [b for b in builds if b]
     build_ref = None
     if not have:
-        problems.append(f"none of the {n} runs records a build identity (they predate ebe0b8a, 2026-11-26): `evh import-run` requires "
+        problems.append(f"none of the {n} runs records a build identity (they predate ebe0b8a, 2026-11-26): `evh run import` requires "
                         "--build-ref and a run without one is not imported; re-run the arm to get one")
     else:
         if len(have) < n:
@@ -214,8 +214,8 @@ def main() -> int:
             print(f"wrote {n} rows to {a.out}")
         if build_ref:
             print(f"--build-ref {build_ref}")
-            print(f"evh import-run --dataset-id <id> --system-id {a.arm} --scores {a.out or '<scores.jsonl>'} --primary-metric success "
-                  f"--metric-kind stand_still=descriptive --metric-kind pivot_fail=descriptive --build-ref '{build_ref}' --source '<the outpost-runner challenge command line>' --scorer-id batch_scores@<lab commit> --by agent:<name>")
+            print(f"evh run import --dataset <id> --system {a.arm} --scores {a.out or '<scores.jsonl>'} --primary-metric success "
+                  f"--metric-kind stand_still=descriptive --metric-kind pivot_fail=descriptive --build-ref '{build_ref}' --source '<the outpost-runner challenge command line>' --scored-by batch_scores@<lab commit> --by agent:<name>")
         print("BATCH-SCORES " + ("PASS" if ok else "FAIL"))
     return 0 if ok else 1
 
