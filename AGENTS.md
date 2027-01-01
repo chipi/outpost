@@ -143,14 +143,15 @@ The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
    never loosen the sandbox to make a recipe work: that is a gap to raise with the operator. A
    machine is a resource named in the installation file, never part of the platform. One that someone
    else looks after is started by them, on the operator's go for each run.
-9. **Our own apps first** (the operator, 2027-01-01). A robot is operated through Mission Control, a
-   drive is read in the Observatory, sensors, worlds, training projects and comparisons are kept in
-   the Workshop; the skills `use-mission-control`, `use-observatory` and `use-workshop` say how.
-   After every drive, open it in the Observatory and look at the picture **before** naming a cause,
-   changing code or writing a script: on 2026-12-31 a day went into the gyro and the map maker with
-   private scripts, and the fault, remembered obstacles turned across the rooms, was plain in the
-   first picture. What an app cannot do or show is a gap to raise and close in the app, not a reason
-   for a private tool.
+9. **Our own apps first** (the operator, 2027-01-01). A robot is operated through Mission Control,
+   a drive is read in the Observatory, sensors, worlds, training projects and comparisons are kept
+   in the Workshop; the skills `use-mission-control`, `use-observatory` and `use-workshop` say
+   how. After every drive, open it in the Observatory and look at the picture **before** naming a
+   cause, changing code or writing a script. For a batch, run `run-analysis` over all of it, and
+   look at the picture of every drive that did not go as wanted, and of one that did. On
+   2026-12-31 a day went into the gyro and the map maker with private scripts, and the fault,
+   remembered obstacles turned across the rooms, was plain in the first picture. What an app
+   cannot do or show is a gap to raise and close in the app, not a reason for a private tool.
 
 ---
 
