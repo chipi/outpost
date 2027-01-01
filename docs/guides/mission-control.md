@@ -63,7 +63,8 @@ From the repo root. Use your own scratch state folder and a spare port; the defa
 is the workstation's.
 
 ```sh
-make run-mission-control CONTROL_PORT=18160 CONTROL_STATE=$HOME/scratch/control-state
+make run-mission-control MISSION_CONTROL_PORT=18160 \
+  MISSION_CONTROL_STATE=$HOME/scratch/control-state
 ```
 
 This serves `http://127.0.0.1:18160/` in the foreground with the fake robot only
@@ -84,7 +85,8 @@ cat > $SCRATCH/installation.json <<EOF
 EOF
 cd apps/mission-control
 OUTPOST_INSTALLATION=$SCRATCH/installation.json \
-  uv run --frozen mission-control serve --robots $SCRATCH/robots --state $SCRATCH/state --port 18160
+  uv run --frozen mission-control serve --robots $SCRATCH/robots --state $SCRATCH/state \
+  --bind 127.0.0.1:18160
 ```
 
 Run `make sync-mission-control` once first. To have Mission Control and the Observatory on one address,
