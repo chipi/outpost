@@ -5,7 +5,7 @@
     look.py DATA RUN [--at 71.5,480] [--out DIR]   the run's events, anomalies and tightest point; a picture of the page at each moment
 
 It serves DATA itself on a free loopback port with an index of its own in --out, and stops that server at the end. DATA is only read.
---keep leaves the server up and prints its address and process id, for a person to open. Needs `make sync-observatory` in this checkout."""
+--keep [HOURS] leaves the server up (2 hours without a number) and prints its address and process id, for a person to open. Needs `make sync-observatory` in this checkout."""
 
 import argparse
 import json
@@ -21,6 +21,19 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[4]
 BIN = REPO / "apps/observatory/.venv/bin"
+SERVE = r"""
+import os, sys, threading, time
+from observatory.cli import main
+parent, for_s, bind = int(sys.argv[1]), float(sys.argv[2]), sys.argv[3]
+def watch():        # it ends with the process that started it (parent 0: nobody waits for it), however that one ended, and at its time
+    end = time.monotonic() + for_s
+    while time.monotonic() < end and parent in (0, os.getppid()):
+        time.sleep(0.5)
+    os._exit(0)
+threading.Thread(target=watch, daemon=True).start()
+sys.argv = ["observatory", "serve", "--bind", bind]
+sys.exit(main())
+"""
 SHOT = r"""
 import json, sys
 from playwright.sync_api import sync_playwright
@@ -53,13 +66,15 @@ def main() -> int:
     ap.add_argument("--at", default="", help="seconds into the run, comma-separated")
     ap.add_argument("--view", default="top", choices=("top", "three", "3d", "eye", "chase"))
     ap.add_argument("--out", type=Path)
-    ap.add_argument("--keep", action="store_true")
+    ap.add_argument("--keep", nargs="?", type=float, const=2.0, metavar="HOURS")
     a = ap.parse_args()
     if not (a.data / "runs").is_dir():
         sys.exit(f"{a.data} holds no runs/ folder: name the data folder, not a run")
     if not (BIN / "observatory").exists():
         sys.exit(f"no {BIN}: run `make sync-observatory` in {REPO}")
-    out = a.out or Path(tempfile.mkdtemp(prefix="look-"))
+    home = Path(os.environ.get("TMPDIR") or Path.home() / ".cache/robotics-lab-tests")
+    home.mkdir(parents=True, exist_ok=True)
+    out = a.out or Path(tempfile.mkdtemp(prefix="look-", dir=home))
     out.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, OBSERVATORY_DATA=str(a.data.resolve()), OBSERVATORY_INDEX=str(out.resolve() / "index.sqlite"), OUTPOST_INSTALLATION="/nonexistent/installation.json")
     subprocess.run([BIN / "observatory", "index"], env=env, check=True, stdout=subprocess.DEVNULL)
@@ -68,7 +83,7 @@ def main() -> int:
         port = s.getsockname()[1]
     base = f"http://127.0.0.1:{port}"
     log = open(out / "server.log", "w")
-    server = subprocess.Popen([BIN / "observatory", "serve", "--bind", f"127.0.0.1:{port}"], env=env, stdout=log, stderr=log, start_new_session=a.keep)
+    server = subprocess.Popen([BIN / "python", "-c", SERVE, str(0 if a.keep else os.getpid()), str((a.keep or 2.0) * 3600), f"127.0.0.1:{port}"], env=env, stdout=log, stderr=log, start_new_session=bool(a.keep))
 
     def get(path: str):
         with urllib.request.urlopen(base + "/api/v1" + path, timeout=60) as r:
@@ -96,11 +111,10 @@ def main() -> int:
             if len(hit) != 1:
                 sys.exit(f"{a.run!r} names {len(hit)} runs; the folder has: {', '.join(keys[:20])}")
             key = hit[0]
-            run = get(f"/runs/{key}")
             ev = get(f"/runs/{key}/events")
             ev = ev["events"] if isinstance(ev, dict) else ev
             print("run", key)
-            print("true position:", "recorded" if run.get("epochs") else "NOT recorded: no error and no clearance can be read from this run")
+            print("true position:", "recorded" if any(p is not None for p in get(f"/runs/{key}/frames")["truth"]) else "NOT recorded: no error and no clearance can be read from this run")
             print("events:", ", ".join(f"{n} {k}" for k, n in Counter(e.get("kind") or e.get("event") for e in ev).most_common(14)))
             for what in ("tightest", "anomalies"):
                 try:
@@ -113,7 +127,7 @@ def main() -> int:
                 code = subprocess.run([BIN / "python", "-c", SHOT, json.dumps([base, key.split("/")[1], key, times, str(out.resolve()), a.view, chromium])]).returncode
     finally:
         if a.keep:
-            print(f"left up: {base}/ (process {server.pid}; stop it with: kill {server.pid})")
+            print(f"left up for {a.keep:g} h: {base}/ (process {server.pid}; stop it sooner with: kill {server.pid})")
         else:
             server.terminate()
             server.wait(10)
