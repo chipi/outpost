@@ -134,14 +134,29 @@ FLOOR_CELL_M = 0.05
 
 
 def ground(values, width: int, height: int, k: dict, mount: dict, reach_m: float, columns: int = COLUMNS) -> tuple:
-    """(floor, missing) within `reach_m`, each place once per FLOOR_CELL_M: where the floor was seen, and where a ray went through the floor's height and met something BELOW_M or more under
-    it. A missing place is where the ray crossed the floor's height, which is inside the hole, not what it met down there. A ray that met nothing says nothing."""
+    """(floor, missing, doubt) within `reach_m`, each place once per FLOOR_CELL_M: where the floor was seen, where a ray went through the floor's height and met something BELOW_M or more under
+    it, and the strip behind such a place of which nothing can be said. A missing place is where the ray crossed the floor's height, which is inside the hole, not what it met down there. A ray
+    that met nothing says nothing.
+
+    The strip: from a low camera a ray meets the far side of a hole before it is BELOW_M down, over a quarter of the way to that edge (20 cm at 0.8 m, 46 at 1.8), and under LOW_M down it looks
+    like floor. So each column, read outwards, is in doubt from its last missing place to the first floor after it, that floor's own place included; to the thing that stands there; or as far as
+    it reaches."""
     rot = _rotation(mount)
-    floor, missing = {}, {}
+    floor, missing, doubt = {}, {}, {}
+
+    def put(into: dict, x: float, y: float) -> None:
+        if math.hypot(x, y) <= reach_m:
+            into.setdefault((math.floor((x + mount["x_m"]) / FLOOR_CELL_M), math.floor((y + mount["y_m"]) / FLOOR_CELL_M)), (round(x + mount["x_m"], 3), round(y + mount["y_m"], 3)))
+
+    def strip(a: tuple, b: tuple) -> None:
+        n = max(1, math.ceil(math.dist(a, b) / (FLOOR_CELL_M / 2)))
+        for i in range(1, n + 1):
+            put(doubt, a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n)
     for i in range(columns):
         u = int((i + 0.5) * width / columns)
         a = -(u + 0.5 - k["cx"]) / k["fx"]
-        for j in range(FLOOR_ROWS):
+        last = edge = None              # the last missing place, while no floor was seen beyond it; then the first floor there
+        for j in reversed(range(FLOOR_ROWS)):
             v = int((j + 0.5) * height / FLOOR_ROWS)
             mm = values[v * width + u]
             if not mm:
@@ -150,18 +165,20 @@ def ground(values, width: int, height: int, k: dict, mount: dict, reach_m: float
             dx, dy, dz = (r[0] + r[1] * a + r[2] * b for r in rot)
             z = mm / 1000.0
             up = z * dz + mount["z_m"]
-            if up >= LOW_M[0] or dz >= 0:
-                continue
             if up <= -BELOW_M:
-                z, into = -mount["z_m"] / dz, missing
-            elif up > -LOW_M[0]:
-                into = floor
-            else:
-                continue
-            if math.hypot(z * dx, z * dy) <= reach_m:
-                x, y = z * dx + mount["x_m"], z * dy + mount["y_m"]
-                into.setdefault((math.floor(x / FLOOR_CELL_M), math.floor(y / FLOOR_CELL_M)), (round(x, 3), round(y, 3)))
-    return list(floor.values()), list(missing.values())
+                z = -mount["z_m"] / dz
+                last = (z * dx, z * dy)
+                put(missing, *last)
+            elif dz >= 0 or up > -LOW_M[0]:
+                at = (z * dx, z * dy)
+                if last is not None:
+                    strip(last, at)
+                    last, edge = None, at
+                if dz < 0 and up < LOW_M[0]:
+                    put(doubt if edge is not None and math.dist(at, edge) < FLOOR_CELL_M / 2 else floor, *at)     # more than one ray meets the side just under the edge
+        if last is not None and (far := math.hypot(*last)) < reach_m:
+            strip(last, (last[0] * reach_m / far, last[1] * reach_m / far))
+    return ([p for q, p in floor.items() if q not in doubt], list(missing.values()), [p for q, p in doubt.items() if q not in missing])
 
 
 def free(values, width: int, height: int, k: dict, mount: dict, far_m: float, columns: int = COLUMNS, band: tuple = BAND_M) -> list:

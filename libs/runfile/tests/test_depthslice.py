@@ -91,6 +91,44 @@ class DepthSlice(unittest.TestCase):
                 out.append(int(t * 1000 + 0.5) if 0 < t < 4 else 0)
         return out
 
+    def walled(self, mount, hole=(1.0, 1.4, -5.0, 5.0), deep=0.3, wall_x=None):
+        """A hole with upright sides, as a stairwell has: a flat ray meets its far side a little under the floor. `wall_x`: a wall standing beyond it."""
+        rot, out = depthslice._rotation(mount), []
+        for v in range(K["height"]):
+            for u in range(K["width"]):
+                d = (1.0, -(u + 0.5 - K["cx"]) / K["fx"], -(v + 0.5 - K["cy"]) / K["fy"])
+                dx, dy, dz = (sum(r[i] * d[i] for i in range(3)) for r in rot)
+                t = -mount["z_m"] / dz if dz < -1e-9 else 0.0
+                if t and hole[0] < mount["x_m"] + t * dx < hole[1]:
+                    t = min(-(mount["z_m"] + deep) / dz, (hole[1] - mount["x_m"]) / dx)
+                if wall_x is not None and (t <= 0 or mount["x_m"] + t * dx > wall_x):
+                    t = (wall_x - mount["x_m"]) / dx
+                out.append(int(t * 1000 + 0.5) if 0 < t < 4 else 0)
+        return out
+
+    def straight(self, values):
+        """What is said of the floor straight ahead: the distances called floor, missing and doubt."""
+        got = depthslice.ground(values, K["width"], K["height"], K, MOUNT, 1.8)
+        return [sorted(x for x, y in places if abs(y) < 0.03) for places in got]
+
+    def test_the_far_edge_of_a_hole_is_in_doubt_up_to_the_floor_beyond_it(self):
+        floor, missing, doubt = self.straight(self.walled(MOUNT))
+        self.assertLess(max(missing), 1.3)                                         # the far side is met less than BELOW_M down from here on
+        for x in (1.3, 1.35, 1.39):
+            self.assertTrue(any(abs(x - d) <= 0.05 for d in doubt), (x, doubt))
+        self.assertFalse([x for x in floor if 1.0 < x <= 1.4], floor)              # its side, met just under the edge, is no floor
+        self.assertTrue([x for x in floor if x > 1.45])
+        self.assertLess(max(doubt), 1.45)
+
+    def test_with_no_floor_seen_beyond_the_doubt_goes_as_far_as_the_view(self):
+        self.assertGreater(max(self.straight(self.walled(MOUNT, hole=(1.3, 2.5, -5.0, 5.0)))[2]), 1.7)
+        doubt = self.straight(self.walled(MOUNT, wall_x=1.4))[2]
+        self.assertTrue(doubt and 1.33 < max(doubt) < 1.45, doubt)                 # a wall on the far edge ends it
+
+    def test_a_whole_floor_a_wall_and_a_box_are_in_no_doubt(self):
+        for values in (picture(MOUNT, wall_x=50.0, wall_top=0.0), picture(MOUNT, wall_x=1.5), picture(MOUNT, box=(1.2, -0.3, 0.3, 0.05))):
+            self.assertEqual(self.straight(values)[2], [])
+
     def missing(self, values, mount):
         return depthslice.ground(values, K["width"], K["height"], K, mount, 1.8)[1]
 

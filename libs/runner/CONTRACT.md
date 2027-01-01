@@ -692,8 +692,8 @@ is not in this tree.
   the same map share one. About 220 kB a minute (6.7 MB for a tour of 30 minutes). A file that cannot
   be written is said once in `mapping.log`, and the map goes on.
 - **`range.view`** (the view socket) asked with `{map: true}` adds to `points`: `free`, `low`,
-  `low_clear`, `floor`, `floor_missing`, `origin`, `sensor`, `sigma_m`, `level` and `field
-  {fov_rad, near_m, far_m}`; see "The launch argument `--view`". Asked without, it answers as
+  `low_clear`, `floor`, `floor_missing`, `floor_doubt`, `origin`, `sensor`, `sigma_m`, `level` and
+  `field {fov_rad, near_m, far_m}`; see "The launch argument `--view`". Asked without, it answers as
   before.
 
 ## 1.16: `budget.usd` and `progress.spend`, what a goal may cost and what it did
@@ -744,17 +744,28 @@ place once per 5 cm. A robot that draws its own map keeps away from a place that
 three views in a row by its whole ring, and stops before its body would come over floor its camera
 has not seen: it keeps its body off such a place, and no more, until the camera has seen it. Where
 it was put down, floor nearer than its camera measures is taken as given. No command drives it
-forward over floor not seen, whatever plan or recovery it comes from (`floor_held`). Its tour ends
-with `no_frontier_left` when nothing is left to see or when eight looks in a row added less than
-0.25 m²; a stand chosen three times without the map growing is given up (`stand_given_up`);
-`budget.minutes` ends it in any case. A robot whose views say nothing of the floor (a lidar alone)
-is not held to this, and nothing here keeps it from a stairwell.
+forward over floor not seen, whatever plan or recovery it comes from (`floor_held`). Held so for
+two seconds, it backs over its own track by `locomotion.back.retrace_m`, looks, and tries the leg
+again, twice at most; then the leg is refused and its tour looks all round before it goes
+elsewhere. Its plans keep 5 cm farther from a hole and from unseen floor than that check does. Its
+tour ends with `no_frontier_left` when nothing is left to see or when eight looks in a row added
+less than 0.25 m²; a stand chosen three times without the map growing is given up
+(`stand_given_up`); `budget.minutes` ends it in any case. A robot whose views say nothing of the
+floor (a lidar alone) is not held to this, and nothing here keeps it from a stairwell.
+
+`floor_doubt` is the strip behind a missing place of which the camera cannot tell. A camera 15 cm
+above the floor meets the far side of a hole before it is 5 cm down, over the last quarter of the
+way to that edge: 20 cm with the edge 0.8 m away, 46 cm at 1.8 m. Each column of the picture is in
+doubt from its last missing place to the first floor beyond, or to what stands there, or as far as
+it reaches. A place in doubt is a hole to the navigator until three views in a row see floor there
+with no hole or doubt of their own within 10 cm of it: in practice from the other side.
 
 `low`, `floor` and `floor_missing` are read with the camera's tilt as the floor in the picture shows
 it, at most 3 degrees from the profile's mount: a body leans on its wheels, and one degree moves a
 stairwell's edge 1.7 m ahead by 0.3 m. `level {from, pitch_deg, roll_deg}` says which tilt was used:
 the `picture`'s own, one `kept` from the last 5 seconds when the picture shows too little floor, or
-the profile's `mount`; then `floor_missing` holds only places within 1 m of the camera. `why` says
+the profile's `mount`; then `floor_missing` and `floor_doubt`
+hold only places within 1 m of the camera. `why` says
 what a picture without a tilt of its own lacked. A navigator records `view_level` when the source
 changes and when a fit was refused for leaning too far.
 

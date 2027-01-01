@@ -58,6 +58,33 @@ check("one bad picture now and then closes nothing", not one.points())
 back = [g.take((0.0, 0.0, 0.0), *view((0.0, 0.0, 0.0), None), 0.8) for _ in range(LOOKS)]
 check("seen as floor LOOKS times in a row, it is floor again", back == [False] * (LOOKS - 1) + [True] and not g.points(), (back, len(g.points())))
 
+# ---- the far edge, which a low camera cannot tell from the floor beyond --------------------------------------------------------------
+def strip(pose, near=0.0):
+    """view(), but the last 0.15 m before the far edge are in doubt, and the edge is where the robot believes it, `near` nearer than it is."""
+    floor, missing = view(pose, (HOLE[0] - near, HOLE[1] - near, *HOLE[2:]))
+    far = HOLE[1] - near - 0.15
+    c, s = math.cos(pose[2]), math.sin(pose[2])
+    return floor, [p for p in missing if pose[0] + c * p[0] - s * p[1] < far], [p for p in missing if pose[0] + c * p[0] - s * p[1] >= far]
+
+
+PAST = [(1.33, -0.9), (1.33, 0.9)]             # along the far edge, over the strip
+d = Ground(0.11)
+for _ in range(LOOKS):
+    f_, m_, q_ = strip((0.0, 0.0, 0.0))
+    d.take((0.0, 0.0, 0.0), f_, m_, 0.8, q_)
+check("a place in doubt is a hole to the planner and to the body", any(x > 1.3 for x, _ in d.points()) and d.over([(1.33, -0.6), (1.33, 0.0)]) is not None and d.is_missing((1.33, 0.0)), len(d.points()))
+single = Ground(0.11)
+f_, m_, q_ = strip((0.0, 0.0, 0.0))
+single.take((0.0, 0.0, 0.0), f_, [], 0.8, q_)
+check("in doubt once, it is not floor it has seen", single.unseen([(1.33, -0.6), (1.33, 0.0)]) is not None and not single.points())
+for _ in range(20):
+    f_, m_, q_ = strip((0.1, 0.0, 0.0), near=0.06)
+    d.take((0.1, 0.0, 0.0), f_, m_, 0.8, q_)
+check("floor seen just past a view's own doubt, by a robot 6 cm off, does not lift it", d.is_missing((1.37, 0.0)))
+for _ in range(LOOKS):
+    d.take((2.4, 0.0, math.pi), *view((2.4, 0.0, math.pi), None), 0.8)
+check("seen as floor by views with no doubt near it, it is floor", not d.points(), len(d.points()))
+
 # ---- the frame of the map moves ---------------------------------------------------------------------------------------------------
 g = Ground(0.11)
 for _ in range(LOOKS):
@@ -182,6 +209,19 @@ way = through([], posts)
 check("unseen floor at the sides of a doorway leaves the way through its middle", bool(way) and min(math.dist(p, q) for p in way for q in posts) >= 0.11, len(way or []))
 check("a hole nearer its middle shuts it, and so does unseen floor there: the body would be over it", not through([(1.025, 0.925), (1.025, 1.075)], []) and not through([], [(1.025, 0.925), (1.025, 1.075)]))
 check("and unseen floor right across it shuts it", not through([], [(1.025, 0.025 + 0.05 * j) for j in range(16, 24)]))
+# The plan keeps farther off than the check that holds the robot: a way the check refuses is no way (2027-01-01: planned 11 to 12 cm from unseen floor, held there, and planned the same again)
+open_ = {"res_m": 0.05, "origin": [0.0, 0.0], "width": 60, "height": 40, "cells": "." * 2400}
+edge = [(1.025 + 0.05 * i, 0.975) for i in range(20)]            # unseen floor, or a hole, along the straight way
+
+
+def round_it(ringed, closed):
+    nav = types.SimpleNamespace(_own=types.SimpleNamespace(no_floor=lambda: ringed, not_seen=lambda: closed), fp=types.SimpleNamespace(radius_m=0.11), ring_m=0.15, localisation=types.SimpleNamespace(pose=lambda: (0.3, 1.0, 0.0)))
+    way = plan(off_unseen(nav, CostGrid.from_map_grid(open_, lethal_m=0.15, inflate_m=0.31).with_points(ringed), planning=True), (0.3, 1.0), (2.7, 1.0))
+    return min(math.dist(p, q) for p in way for q in ringed + closed)
+
+
+check("a plan stays a cell farther from unseen floor than the robot's body needs", round_it([], edge) >= 0.11 + CELL_M, round_it([], edge))
+check("and from a hole than its ring", round_it(edge, []) >= 0.15 + CELL_M, round_it(edge, []))
 check("a robot that draws no map keeps its grid", off_unseen(types.SimpleNamespace(_own=None), grid := CostGrid.from_map_grid(door, lethal_m=0.15, inflate_m=0.31)) is grid)
 
 # ---- a home's landing beside its stairwell -----------------------------------------------------------------------------------------
@@ -265,7 +305,7 @@ for _ in range(25):
     clock.t += 0.1
     own.forward(0.17, 0.0)
 ended = own._held_too_long()
-check("... and held by the same floor for two seconds more, the leg ends and says why", ended == {"status": "refused", "why": "its camera has not seen the floor ahead"}, ended)
+check("... and held by the same floor for two seconds more, the leg ends and says why", ended == {"status": "refused", "why": "its camera has not seen the floor ahead", "floor": True}, ended)
 check("... once: the next leg starts free of it", own._held_too_long() is None)
 minder.time = kept_time
 

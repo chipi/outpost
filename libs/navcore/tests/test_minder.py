@@ -297,4 +297,23 @@ n, told, ex = ends(lambda n, nav, k: go(1.3, 1.2) if n % 2 else go(1.9, 1.2))
 given = [e for e in told if e["event"] == "stand_given_up"]
 check("one stand, or two in turn, chosen again and again: each is given up at its third time, said, and the tour ends", given and given[0]["times"] == 3 and n < 16 and told[-1]["event"] == "no_frontier_left"
       and ex.struck[0][2] == home_explorer.GIVES_NOTHING, (n, [e["event"] for e in told]))
+
+# ---- held before unseen floor, and backing did not open the way: it looks all round before it asks for another stand ----
+nav = Nav()
+turned, gone = [], [0]
+nav.anomaly = lambda *a, **k: None
+
+
+def refuses(at, timeout_s):
+    gone[0] += 1
+    return {"status": "refused", "why": "its camera has not seen the floor ahead", "floor": True} if not turned else {"status": "reached"}
+
+
+nav.go_to = refuses
+home_explorer.next_view = lambda *a, **k: go(1.0 + 0.3 * gone[0], 1.2) if gone[0] < 4 else next_view.Next("done", None, "nothing", 0.0, 0.0, "nothing left to see", ())
+ex = HomeExplorer(nav, Path(tempfile.mkdtemp(prefix="minder-")))
+ex.turn = lambda a: turned.append(a) or True
+ex._run(5.0)
+home_explorer.next_view = true_next
+check("held, it looks round and the tour goes on to its end", sum(turned) >= math.tau - 0.01 and [e["event"] for e in ex.events][-1] == "no_frontier_left" and gone[0] == 4, (sum(turned), gone, [e["event"] for e in ex.events]))
 finish("a robot on its own map")

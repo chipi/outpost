@@ -114,7 +114,7 @@ STAIRS = home["drops"][0]
 model = mj_scene.scene_spec(solid, bounds, drops=home["drops"]).compile()
 data = mujoco.MjData(model)
 mujoco.mj_forward(model, data)
-wrong, missed, far, seen, unread = [], [], 0, 0, 0
+wrong, missed, far, seen, unread, inside, astray = [], [], 0, 0, 0, [], []
 with OffscreenRenderer(model, K["width"], K["height"], data) as r:
     for turn in range(24):
         a = turn * math.tau / 24
@@ -132,6 +132,14 @@ with OffscreenRenderer(model, K["width"], K["height"], data) as r:
                 level, _ = depthslice.level(mm, K["width"], K["height"], K, MOUNT, 1.8)
                 said, true = (depthslice.ground(mm, K["width"], K["height"], K, m, 1.8)[1] for m in (level or MOUNT, real))
                 unread += level is None
+                if level:
+                    floor, _, doubt = depthslice.ground(mm, K["width"], K["height"], K, level, 1.8)
+                    for places, bad, out in ((floor, inside, -1), (doubt, astray, 1)):
+                        for p in places:
+                            w_ = (x + math.cos(yaw) * p[0] - math.sin(yaw) * p[1], y + math.sin(yaw) * p[0] + math.cos(yaw) * p[1])
+                            deep = min(w_[0] - STAIRS[0], STAIRS[1] - w_[0], w_[1] - STAIRS[2], STAIRS[3] - w_[1])      # how far inside the stairwell
+                            if (deep > 0.02 if out < 0 else deep < -0.1):
+                                bad.append((round(x, 2), round(y, 2), round(yaw, 2), [round(v, 2) for v in w_], round(deep, 2)))
                 for p in said if level else []:
                     w_ = (x + math.cos(yaw) * p[0] - math.sin(yaw) * p[1], y + math.sin(yaw) * p[0] + math.cos(yaw) * p[1])
                     if math.hypot(max(0, STAIRS[0] - w_[0], w_[0] - STAIRS[1]), max(0, STAIRS[2] - w_[1], w_[1] - STAIRS[3])) > 0.05:
@@ -145,6 +153,8 @@ with OffscreenRenderer(model, K["width"], K["height"], data) as r:
 check("the pictures show the stairwell, from near and from farther", seen > 1000, seen)
 check("read with the picture's own tilt, no place outside the stairwell is said to have no floor", not wrong, (len(wrong), wrong[:3]))
 check("and within 1 m of the camera none of it is missed", not missed, (len(missed), missed[:3]))
+check("no place more than 2 cm inside it is called floor", not inside, (len(inside), inside[:3]))
+check("what is in doubt lies in the stairwell, or within 10 cm of it", not astray, (len(astray), sorted(astray, key=lambda q: q[4])[:4]))
 print(f"     {seen} places, {far} missed in all, all but {len(missed)} beyond 1 m; {unread} pictures with too little floor for a tilt")
 
 print("FAIL" if FAILS else "PASS", len(FAILS))

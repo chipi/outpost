@@ -53,6 +53,7 @@ REPLAN_S = 3.0
 # ch24-s3 2.1 s and ch24-s4 2.5 s before their touches, 15 of 171 passing runs at the 0.1175 m disc); at the walk's 0.2-0.3 m/s it is 0.10-0.15 m of
 # travel, about one body reach, and it is not tuned to anything else
 SWEEP_HORIZON_S = 0.5
+LOOK_S = 1.0              # after backing off: long enough for new views of what is ahead to be taken in
 BACK_TRIES = 2            # how often one leg may back out: a second time at another place, then the place is given up
 FIX_EVENT_GAP_S = 1.0     # a fix that can fire every tick (low-reach, arc-room, stand-memory) records at most one event a second per kind
 FIX_EVENT_POINTS = 8     # ... naming at most this many points
@@ -172,10 +173,18 @@ def not_seen(nav) -> list:
     return own.not_seen() if own is not None else []
 
 
-def off_unseen(nav, grid: CostGrid) -> CostGrid:
-    """The grid with the unseen floor closed to the robot's body; for a robot that draws no map the grid itself."""
+def off_unseen(nav, grid: CostGrid, planning: bool = False) -> CostGrid:
+    """The grid with the unseen floor closed to the robot's body; for a robot that draws no map the grid itself. `planning`: a cell farther off, from it and from every hole, for the check that holds
+    the robot (Minder.forward) reads the way it drives and not the one it was given: planned at that check's own distance it is held there, and planned the same way again. A place that near already
+    keeps the smaller ring, or the robot would be shut in where it stands."""
     at = not_seen(nav)
-    return grid.covering(at).with_blocked(at, nav.fp.radius_m, nav.fp.radius_m) if at else grid
+    if not planning or getattr(nav, "_own", None) is None:
+        return grid.covering(at).with_blocked(at, nav.fp.radius_m, nav.fp.radius_m) if at else grid
+    pose, holes = nav.localisation.pose(), no_floor(nav)
+    for places, ring in ((at, nav.fp.radius_m), (holes, nav.ring_m)):
+        wide = [p for p in places if math.dist(p, pose[:2]) > ring + 1.5 * FLOOR_CELL_M]
+        grid = grid.covering(places).with_blocked(places, ring, ring).with_blocked(wide, ring + FLOOR_CELL_M, ring + FLOOR_CELL_M) if places else grid
+    return grid
 
 
 class Navigator:
@@ -210,6 +219,7 @@ class Navigator:
     _fix_last = None          # fix event kind -> [last time, firings suppressed since]; made on first use (_fix_event)
     nav_fixes = frozenset()   # the fixes under test (NAV_FIXES), none by default
     goal_clearance_m = None   # the goal's own lethal ring (go_to's clearance_m), None: the profile's
+    _backed_m = 0.0           # how far the last back_out went
     _back = _driven = None     # (retrace_m, retrace_mps) of locomotion.back and the ground just driven: a robot that may back out (back_out); None for one that may not
     _backing = False
     recover_refusals = False  # a goal leg refused at its pose (no room to turn, start boxed in) recovers and tries again (go_to)
@@ -859,7 +869,16 @@ class Navigator:
         """A pose of the belief where the wheels have it: the ground just driven is kept there, for a correction of the robot's place on the map does not move it from behind the robot."""
         return compose(inverse(self.loc.map_from_odom), pose)
 
-    def back_out(self, why: str) -> bool:
+    def back_off(self, why: str) -> bool:
+        """Held before a hole or floor its camera has not seen: back over its own track as far as it may, whatever room there is to turn, and a look from there. It stood there, so that floor is known;
+        and from the same spot the same plan is held again. True when it came away."""
+        self.back_out(why, until_room=False)
+        gone = self._backed_m > FLOOR_CELL_M
+        if gone:
+            self._own._hold(LOOK_S)
+        return gone
+
+    def back_out(self, why: str, until_room: bool = True) -> bool:
         """Back over the ground just driven until there is room to turn (trail.py), slowly and at most `locomotion.back.retrace_m`. It ends sooner when the trail does, when the way back is not behind
         the robot, when its place does not change while it is told to move, or on a stop. True when there is room to turn at the end."""
         max_m, mps = self._back
@@ -871,7 +890,7 @@ class Navigator:
                 pose = self.localisation.pose()
                 here = self._by_wheels(pose)
                 gone, at = gone + math.dist(at[:2], here[:2]), here
-                if clearance(self.costs_here(pose), pose[:2], self.pivot_obstacle_m) >= self.pivot_obstacle_m:
+                if until_room and clearance(self.costs_here(pose), pose[:2], self.pivot_obstacle_m) >= self.pivot_obstacle_m:
                     ended = "room to turn"
                     break
                 to = self._driven.behind(here, 2 * trail.SPACING_M)
@@ -891,7 +910,7 @@ class Navigator:
             self._backing = False
         self.come_to_rest()
         pose = self.localisation.pose()
-        room = ended == "room to turn"
+        room, self._backed_m = ended == "room to turn", gone
         self.record(event="backed_out", why=why, ended=ended, pose=start, after=pose, moved_m=round(gone, 3), room=room,
                     decision=decision("back_out", f"{why}: back over the ground just driven", ended=ended, moved_m=round(gone, 3), max_m=max_m))
         return room
@@ -1716,9 +1735,9 @@ class Navigator:
         try:
             out = self._leg(goal, timeout_s)
             attempt = backed = 0
-            while getattr(self, "_back", None) and backed < BACK_TRIES and self.kit.recovery.pose_refusal(out) and not self.abort and time.monotonic() - start < timeout_s:
+            while getattr(self, "_back", None) and backed < BACK_TRIES and (out.get("floor") or self.kit.recovery.pose_refusal(out)) and not self.abort and time.monotonic() - start < timeout_s:
                 backed += 1
-                if not self.back_out(out.get("why") or out["status"]):
+                if not (self.back_off(out["why"]) if out.get("floor") else self.back_out(out.get("why") or out["status"])):
                     break
                 out = self._leg(goal, timeout_s - (time.monotonic() - start))
             while self.recover_refusals and attempt < self.kit.recovery.MAX_ATTEMPTS and self.kit.recovery.pose_refusal(out) and not self.abort:
@@ -1819,7 +1838,7 @@ class Navigator:
                     continue
                 guard_extra = self.semantic_points()
                 seen = self.blocked + guard_extra     # the depth sensor's points and the objects' (RFC-0016)
-                grid = off_unseen(self, grid.covering([pose[:2], goal] + seen + self.drops + self.edges).with_points(seen))
+                grid = off_unseen(self, grid.covering([pose[:2], goal] + seen + self.drops + self.edges).with_points(seen), planning=True)
                 grid = grid.with_blocked(self.drops, self.drop_lethal_m, self.drop_inflate_m)
                 grid = grid.with_blocked(self.edges, self.edge_lethal_m, self.edge_inflate_m)   # edges a glance measured
                 suspected = self.suspects.points()        # suspected drops: a smaller ring until a glance confirms them
@@ -1842,7 +1861,7 @@ class Navigator:
                     if ring == self.ring_m:
                         return own
                     g = CostGrid.from_map_grid(self._map_raw, explained_by=self.blocked, lethal_m=ring, inflate_m=self.fp.inflate_m)
-                    g = off_unseen(self, g.covering([pose[:2], goal] + seen + self.drops + self.edges).with_points(seen))
+                    g = off_unseen(self, g.covering([pose[:2], goal] + seen + self.drops + self.edges).with_points(seen), planning=True)
                     g = g.with_blocked(self.drops, self.drop_lethal_m, self.drop_inflate_m)
                     g = g.with_blocked(self.edges, self.edge_lethal_m, self.edge_inflate_m)
                     return g.covering(suspected).with_blocked(suspected, self.edge_lethal_m, self.edge_inflate_m) if suspected else g

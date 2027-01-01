@@ -7,6 +7,7 @@ from navcore.clock import time
 from navcore.decision import decision
 from navcore.explorer import GO_TIMEOUT_S, MAX_REFUSALS, Explorer, wrap
 from navcore.frames import move_xy
+from navcore.ground import CELL_M
 from navcore.next_view import LEAST_NEW_M2, STRIKE_M, next_view
 
 LOOK_S = 1.0            # stood at a stand, so that the view from it is on the map before the next one is chosen
@@ -58,7 +59,7 @@ class HomeExplorer(Explorer):
             grown = min(grown, known)       # a map put right can lose ground
             to = next_view(g["cells"], g["width"], g["height"], g["res_m"], g["origin"], pose, body_m=self.nav.ring_m, room_m=self.nav.pivot_obstacle_m, fov=own.field["fov_rad"],
                            near_m=own.field["near_m"], far_m=own.field["far_m"], views=tuple(self.views), failed=tuple(self.struck),
-                           closed=(*((*p[:2], self.nav.ring_m) for p in own.no_floor()), *((*p[:2], self.nav.fp.radius_m) for p in own.not_seen())))
+                           closed=(*((*p[:2], self.nav.ring_m + CELL_M) for p in own.no_floor()), *((*p[:2], self.nav.fp.radius_m + CELL_M) for p in own.not_seen())))
             self.note(event="next_view", kind=to.kind, pose=[round(v, 3) for v in pose], to=[round(v, 3) for v in to.pose] if to.pose else None, expects_m2=round(to.expects_m2, 2),
                       path_m=round(to.path_m, 2), left=len(to.left), decision=decision("next_view", to.why, expects_m2=round(to.expects_m2, 2), path_m=round(to.path_m, 2)))
             if to.kind == "done":
@@ -111,6 +112,9 @@ class HomeExplorer(Explorer):
                 continue
             if self.recovered(out):
                 continue
+            if out.get("floor"):        # it backed off already, as far as it may, and the floor there still holds it: what it has not seen round it decides where it can go
+                stale += 1
+                self._look_round()
             self.struck.append((*at, out.get("why") or out["status"]))
             refusals = refusals + 1 if out["status"] == "refused" and out.get("why") != NO_WAY else 0
             if refusals >= MAX_REFUSALS:

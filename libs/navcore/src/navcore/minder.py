@@ -64,7 +64,7 @@ class Minder:
         if (level := got.get("level")) is not None and (now := (level.get("from"), level.get("why", "").startswith("a lean"))) != self._levelled:
             self._levelled = now
             self.nav.record(event="view_level", pose=pose, level=level)
-        if self.ground.take(pose, *([tuple(p[:2]) for p in got.get(k) or []] for k in ("floor", "floor_missing")), (self.field or {}).get("near_m", 0.0)):
+        if self.ground.take(pose, *([tuple(p[:2]) for p in got.get(k) or []] for k in ("floor", "floor_missing")), (self.field or {}).get("near_m", 0.0), [tuple(p[:2]) for p in got.get("floor_doubt") or []]):
             self._again = True
             self.nav.record(event="floor_missing", pose=pose, places=self.ground.missing(), level=got.get("level"),
                             decision=decision("floor_missing", "the camera saw through the floor: planned round it", places=self.ground.missing()))
@@ -144,7 +144,7 @@ class Minder:
         self.nav.move(Twist())
         why = "a hole in the floor is in the way" if self.ground.is_missing(at) else "its camera has not seen the floor ahead"
         self.nav.record(event="refused", pose=self.nav.localisation.pose(), why=why, decision=decision("refused", why, at=[round(v, 2) for v in at], held_s=HELD_S))
-        return {"status": "refused", "why": why}
+        return {"status": "refused", "why": why, "floor": True}
 
     def _stop_m(self, v: float | None = None) -> float:
         """How far ahead of its middle the floor must have been seen for it to stop with its body still on floor it knows: its radius, what it drives before it knows, and its braking."""

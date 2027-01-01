@@ -75,8 +75,8 @@ def view_of(render, block=BLOCK, **kw):
 
 # ---- what the fields say ---------------------------------------------------------------------------------------------------------
 open_space = view_of(render_of())
-check("a view carries points, free, low, low_clear, floor, floor_missing, origin, sensor, sigma_m, field and level",
-      {"status", "captured_at_ns", "points", "free", "low", "low_clear", "floor", "floor_missing", "origin", "sensor", "sigma_m", "field", "level"} == set(open_space), sorted(open_space))
+check("a view carries points, free, low, low_clear, floor, floor_missing, floor_doubt, origin, sensor, sigma_m, field and level",
+      {"status", "captured_at_ns", "points", "free", "low", "low_clear", "floor", "floor_missing", "floor_doubt", "origin", "sensor", "sigma_m", "field", "level"} == set(open_space), sorted(open_space))
 check("on a whole floor the floor is seen, and none is missing", len(open_space["floor"]) > 100 and open_space["floor_missing"] == [], (len(open_space["floor"]), open_space["floor_missing"][:3]))
 pit = view_of(render_of(hole=(1.2, 1.7, -0.3, 0.3, 0.4)))
 check("a hole 0.4 m deep is missing floor, every place of it inside the hole", len(pit["floor_missing"]) >= 8 and all(1.2 <= x <= 1.7 and -0.3 <= y <= 0.3 for x, y in pit["floor_missing"]), pit["floor_missing"][:4])

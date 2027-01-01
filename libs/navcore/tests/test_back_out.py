@@ -164,6 +164,28 @@ check("a refusal that is not about the pose does not back", leg([{"status": "ref
 check("a robot whose profile has no locomotion.back never does", leg([NO], may=None) == ("refused", 0))
 check("... and no profile has it yet", all(profile(r).get("locomotion.back") is None for r in ("ev3", "nxt")))
 
+# held before floor its camera has not seen (2027-01-01: six legs in a row refused from one spot, each with the same plan, and the tour was over after 2.7 minutes): there is room to turn, and that is not enough
+HELD = {"status": "refused", "why": "its camera has not seen the floor ahead", "floor": True}
+
+
+def held(answers, may=(0.4, 0.1)):
+    """How the leg ended, how far it stood from where it was held at each try, and what it was told."""
+    nav = robot(may=may, at=(0.5, 2.0, 0.0))        # in the open
+    drive(nav, 0.25, 0.0, 4.0)
+    nav._own = SimpleNamespace(no_floor=lambda: [], not_seen=lambda: [], forward=lambda vx, vyaw: vx, _hold=lambda s: nav.said.append({"event": "stood", "for_s": s}))
+    left, x, tries = iter(answers), rob.pose[0], []
+    nav.kit = SimpleNamespace(recovery=SimpleNamespace(MAX_ATTEMPTS=0, pose_refusal=pose_refusal))
+    nav._go_to = lambda goal, timeout_s: (tries.append(round(x - rob.pose[0], 2)), next(left))[1]
+    return nav.go_to((3.0, 2.0))["status"], tries, [e.get("event") for e in nav.said]
+
+
+state, tries, events = held([HELD, {"status": "reached"}])
+check("held before unseen floor it backs over its own track, in the open too, and tries again from there", state == "reached" and len(tries) == 2 and tries[1] >= 0.3, (state, tries))
+check("... and looks before it does", "stood" in events and events.index("stood") > events.index("backed_out"), events)
+state, tries, _ = held([HELD] * 5)
+check("... with no more track it does not ask the same place for ever", state == "refused" and len(tries) <= 3, (state, tries))
+check("a robot that may not back is refused as before", held([HELD], may=None)[:2] == ("refused", [0.0]), held([HELD], may=None)[:2])
+
 # the trail
 t = Trail(0.6)
 for k in range(200):
