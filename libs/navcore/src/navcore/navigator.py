@@ -173,8 +173,8 @@ def not_seen(nav) -> list:
     return own.not_seen() if own is not None else []
 
 
-def off_unseen(nav, grid: CostGrid, planning: bool = False) -> CostGrid:
-    """The grid with the unseen floor closed to the robot's body; for a robot that draws no map the grid itself. `planning`: a cell farther off, from it and from every hole, for the check that holds
+def off_unseen(nav, grid: CostGrid, planning: bool = False, margin_m: float = FLOOR_CELL_M) -> CostGrid:
+    """The grid with the unseen floor closed to the robot's body; for a robot that draws no map the grid itself. `planning`: `margin_m` farther off, from it and from every hole, for the check that holds
     the robot (Minder.forward) reads the way it drives and not the one it was given: planned at that check's own distance it is held there, and planned the same way again. A place that near already
     keeps the smaller ring, or the robot would be shut in where it stands."""
     at = not_seen(nav)
@@ -182,9 +182,21 @@ def off_unseen(nav, grid: CostGrid, planning: bool = False) -> CostGrid:
         return grid.covering(at).with_blocked(at, nav.fp.radius_m, nav.fp.radius_m) if at else grid
     pose, holes = nav.localisation.pose(), no_floor(nav)
     for places, ring in ((at, nav.fp.radius_m), (holes, nav.ring_m)):
-        wide = [p for p in places if math.dist(p, pose[:2]) > ring + 1.5 * FLOOR_CELL_M]
-        grid = grid.covering(places).with_blocked(places, ring, ring).with_blocked(wide, ring + FLOOR_CELL_M, ring + FLOOR_CELL_M) if places else grid
+        wide = [p for p in places if math.dist(p, pose[:2]) > ring + 1.5 * FLOOR_CELL_M] if margin_m else []
+        grid = grid.covering(places).with_blocked(places, ring, ring).with_blocked(wide, ring + margin_m, ring + margin_m) if places else grid
     return grid
+
+
+def plan_off_floor(grid_at, start: tuple, goal: tuple, rings: tuple, own: bool) -> tuple:
+    """(way, grid, ring, margin): `plan_narrowing` a cell off unseen floor and holes, and for a robot that draws its own map, where that leaves no way, at their own rings: a passage
+    the robot fits is not shut for the margin's sake, and the check before each command (Minder.forward) decides there."""
+    first = None
+    for margin in (FLOOR_CELL_M, 0.0) if own else (FLOOR_CELL_M,):
+        found = (*plan_narrowing(lambda ring: grid_at(ring, margin), start, goal, rings), margin)
+        if found[0] is not None:
+            return found
+        first = first or found
+    return first
 
 
 class Navigator:
@@ -422,9 +434,9 @@ class Navigator:
         vx =tw.vx if self.speed_cap is None else max(-self.speed_cap, min(self.speed_cap, tw.vx))
         if self._own is not None:
             vx = self._own.forward(vx, tw.vyaw)
+        self._walking = tw.vx > 0.05 and (self._own is None or vx > 0.0)       # held by the floor check it stands; a speed still easing from rest is a walk
         eased = getattr(self.locomotion, "eased", None)
         vx = vx if eased is None else eased(vx, time.monotonic())
-        self._walking = tw.vx > 0.05 and vx > 0.0       # held by the floor check it stands
         lateral = bool(self.controller.lateral)
         vy = tw.vy if lateral else 0.0       # sideways reaches the walker only from a local controller with `lateral` on
         told.note("commanded", vx=vx, vyaw=tw.vyaw, vy=vy)
@@ -1857,17 +1869,20 @@ class Navigator:
                     grid = grid.covering(suspected).with_blocked(suspected, self.edge_lethal_m, self.edge_inflate_m)
                 own = grid
 
-                def grid_at(ring):
-                    if ring == self.ring_m:
+                def grid_at(ring, margin):
+                    if ring == self.ring_m and margin:
                         return own
                     g = CostGrid.from_map_grid(self._map_raw, explained_by=self.blocked, lethal_m=ring, inflate_m=self.fp.inflate_m)
-                    g = off_unseen(self, g.covering([pose[:2], goal] + seen + self.drops + self.edges).with_points(seen), planning=True)
+                    g = off_unseen(self, g.covering([pose[:2], goal] + seen + self.drops + self.edges).with_points(seen), planning=True, margin_m=margin)
                     g = g.with_blocked(self.drops, self.drop_lethal_m, self.drop_inflate_m)
                     g = g.with_blocked(self.edges, self.edge_lethal_m, self.edge_inflate_m)
                     return g.covering(suspected).with_blocked(suspected, self.edge_lethal_m, self.edge_inflate_m) if suspected else g
 
                 rings = goal_rings(self.fp, self.goal_clearance_m, "narrow" in self.nav_fixes)
-                raw, grid, ring = plan_narrowing(grid_at, pose[:2], aim, rings)
+                raw, grid, ring, margin = plan_off_floor(grid_at, pose[:2], aim, rings, self._own is not None)
+                if not margin:
+                    self.record(event="near_floor", goal=goal, pose=pose,
+                                decision=decision("near_floor", "no way a cell off unseen floor and holes: planned at their own rings", ring_m=ring))
                 if ring != rings[0]:
                     self.record(event="narrowed", goal=goal, pose=pose,
                                 decision=decision("narrowed", "no way at the goal's lethal ring: planned at the fallback ring",

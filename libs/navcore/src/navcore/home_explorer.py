@@ -57,9 +57,12 @@ class HomeExplorer(Explorer):
             if grown is None or known - grown >= LEAST_NEW_M2:
                 grown, stale, self.tried = known, 0, []
             grown = min(grown, known)       # a map put right can lose ground
-            to = next_view(g["cells"], g["width"], g["height"], g["res_m"], g["origin"], pose, body_m=self.nav.ring_m, room_m=self.nav.pivot_obstacle_m, fov=own.field["fov_rad"],
-                           near_m=own.field["near_m"], far_m=own.field["far_m"], views=tuple(self.views), failed=tuple(self.struck),
-                           closed=(*((*p[:2], self.nav.ring_m + CELL_M) for p in own.no_floor()), *((*p[:2], self.nav.fp.radius_m + CELL_M) for p in own.not_seen())))
+            for margin in (CELL_M, 0.0):        # a place beside a hole that the robot fits is left out only when there is another
+                to = next_view(g["cells"], g["width"], g["height"], g["res_m"], g["origin"], pose, body_m=self.nav.ring_m, room_m=self.nav.pivot_obstacle_m, fov=own.field["fov_rad"],
+                               near_m=own.field["near_m"], far_m=own.field["far_m"], views=tuple(self.views), failed=tuple(self.struck),
+                               closed=(*((*p[:2], self.nav.ring_m + margin) for p in own.no_floor()), *((*p[:2], self.nav.fp.radius_m + margin) for p in own.not_seen())))
+                if to.kind != "done":
+                    break
             self.note(event="next_view", kind=to.kind, pose=[round(v, 3) for v in pose], to=[round(v, 3) for v in to.pose] if to.pose else None, expects_m2=round(to.expects_m2, 2),
                       path_m=round(to.path_m, 2), left=len(to.left), decision=decision("next_view", to.why, expects_m2=round(to.expects_m2, 2), path_m=round(to.path_m, 2)))
             if to.kind == "done":

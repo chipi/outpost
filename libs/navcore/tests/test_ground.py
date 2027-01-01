@@ -13,7 +13,7 @@ from navcore import minder, recovery
 from navcore.grid import LETHAL_COST, CostGrid, plan
 from navcore.minder import Minder
 from navcore.ground import CELL_M, LOOKS, Ground
-from navcore.navigator import Navigator, off_unseen
+from navcore.navigator import Navigator, off_unseen, plan_off_floor
 
 failures = []
 
@@ -222,6 +222,22 @@ def round_it(ringed, closed):
 
 check("a plan stays a cell farther from unseen floor than the robot's body needs", round_it([], edge) >= 0.11 + CELL_M, round_it([], edge))
 check("and from a hole than its ring", round_it(edge, []) >= 0.15 + CELL_M, round_it(edge, []))
+# 2027-01-01: that cell more shut the passage west of a stairwell, and 73 legs were refused from one place in it
+passage = {"res_m": 0.05, "origin": [0.0, 0.0], "width": 60, "height": 40, "cells": "".join("#" if 15 <= i <= 40 and not 17 <= j <= 24 else "." for j in range(40) for i in range(60))}
+
+
+def past(ringed, closed, own=True):
+    nav = types.SimpleNamespace(_own=types.SimpleNamespace(no_floor=lambda: ringed, not_seen=lambda: closed) if own else None, fp=types.SimpleNamespace(radius_m=0.11), ring_m=0.15, localisation=types.SimpleNamespace(pose=lambda: (0.3, 1.05, 0.0)))
+    grids = lambda ring, margin: off_unseen(nav, CostGrid.from_map_grid(passage, lethal_m=ring, inflate_m=0.31).with_points([]), planning=True, margin_m=margin)     # noqa: E731
+    return plan_off_floor(grids, (0.3, 1.05), (2.7, 1.05), (0.15,), own)
+
+
+beside_hole = [(0.775 + 0.05 * i, 0.875) for i in range(26)]
+way, _, ring, margin = past(beside_hole, [])
+check("a passage beside a hole, wide enough for the hole's ring and not for a cell more, stays open", bool(way) and ring == 0.15 and margin == 0.0, (way, margin))
+check("its way keeps the hole's ring", bool(way) and min(math.dist(p, q) for p in way for q in beside_hole) >= 0.15)
+check("where there is room the plan keeps the cell more", past([(0.775, 0.3)], [])[3] == CELL_M)
+check("a passage too narrow for the ring stays shut", past([(x, 0.925) for x, _ in beside_hole] + [(x, 1.175) for x, _ in beside_hole], [])[0] is None)
 check("a robot that draws no map keeps its grid", off_unseen(types.SimpleNamespace(_own=None), grid := CostGrid.from_map_grid(door, lethal_m=0.15, inflate_m=0.31)) is grid)
 
 # ---- a home's landing beside its stairwell -----------------------------------------------------------------------------------------
