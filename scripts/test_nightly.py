@@ -111,7 +111,7 @@ for q in (*pair, rec):
     q.wait()
 rows = [json.loads(x) for x in (tmp / "busy.jsonl").read_text().splitlines()]
 mine = [t for r in rows[1:] for t in r["threads"] if t["tid"] == pair[0].pid]
-check("a robot's program that waits for a processor is recorded with how long and where", len(mine) >= 2 and max(t["waited"] for t in mine) > 100 and all(t["of"] == "mapd" and t["nice"] == os.nice(0) + 10 and t["on"] == cpu for t in mine), mine)
+check("a robot's program that waits for a processor is recorded with how long and where", len(mine) >= 2 and max(t["waited"] for t in mine) > 100 and all(t["of"] == "mapd" and t["nice"] == min(19, os.nice(0) + 10) and t["on"] == cpu for t in mine), mine)
 p = subprocess.run([sys.executable, str(BUSY), "read", str(tmp / "busy.jsonl"), "2"], capture_output=True, text=True)
 check("... and the reading names it, and what ran beside it", p.returncode == 0 and "mapd/" in p.stdout and "beside it" in p.stdout, p.stdout)
 
