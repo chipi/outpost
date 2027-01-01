@@ -1,0 +1,25 @@
+{
+  "protocol": "turning-by-a-wall",
+  "protocol_rev": 1,
+  "date": "2026-12-31",
+  "by": "an agent's session, on the operator's go, through Mission Control's turning calibration",
+  "robot": "ev3-base-oak",
+  "conditions": {
+    "environment": "the MuJoCo simulator (ADR-0039)",
+    "where": "an empty 5 x 6 m room 1.5 m from a wall (four runs), and the apartment 1.34 m from a wall (one run)",
+    "procedure": "it faces a wall, measures its angle with the depth camera, turns ten times each way, measures it again (navcore.turncal); the value is the share the gyro lacks of a right turn",
+    "turning_rate_rad_s": 4.2,
+    "picture_noise": "none",
+    "starting_values": "0, 0.02, 0.04, 0.02, 0.02",
+    "navigator_commits": "4c7294ae, 2ee7628b"
+  },
+  "raw": "~/.cache/robotics-lab-rounds/turn-calibration/ (run-1 to run-3, RULE.md); summary in docs/wip/TURN-CALIBRATION.md. The simulated gyro's fault is one the lab set: this is not a real gyro's number",
+  "values": {
+    "localisation.odometry.gyro_cw_short": {
+      "value": 0.025,
+      "stat": "each of the five runs, to 0.001; by the wall, ten right turns were within 0.02 degrees of the simulator's truth",
+      "n": 5,
+      "tolerance": 0.001
+    }
+  }
+}

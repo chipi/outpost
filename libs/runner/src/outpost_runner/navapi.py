@@ -50,7 +50,7 @@ from pathlib import Path
 
 import outpost_host
 from outpost_host.service import is_loopback
-from outpost_runner import goalcheck, hostsession, perceptioncheck, robots, scenemode
+from outpost_runner import goalcheck, hostsession, mapperproc, perceptioncheck, robots, scenemode
 from outpost_runner.camera import CameraServer
 from outpost_runner.remote import (REPO, add_impairment_arg, ended, evaluator_layout, evaluator_truth,
                                   impairment_in_force, models_options, navigator_env, perception_options, sensor_noise,
@@ -62,6 +62,8 @@ from outpost_runner.placement import HostService, Refused as PlaceRefused
 from runfile import build as runbuild
 from runfile import gridfile, installation, jsonrpc, keys, lag, provenance, registry, scenefile, steppedclock
 from runfile.catalog import default_data
+from runfile.profile import load_profile
+from runfile.profilestore import resolve
 from runfile.navcontract import CALIBRATION_ENDS, ContractError, ENDS, check_hello, check_state, names_of, speaks
 from runfile.truthcopy import TruthCopy, TruthLog
 from outpost_host.truth import HZ, RTF_LOW, Sampler
@@ -116,6 +118,11 @@ def time_of(p: dict) -> float | None:
     return float(min(named)) if named else None
 
 
+def drawn(map_record: dict | None) -> bool:
+    """Whether a goal runs on a map the robot draws itself (its `map` record says `live`)."""
+    return bool(map_record) and map_record.get("mode") == scenemode.LIVE
+
+
 class GoalWatch:
     """One goal run: its truth sampled, its truth guardrails checked, its run copied into the official one."""
 
@@ -137,6 +144,7 @@ class GoalWatch:
         self.part, self.part_refused = part, None
         self.pcp, self.perception = perception_part, perception
         self.perception_off = {"state": "off", "reason": perception_off} if perception_off else None      # the row said so: the run's record and runner.json do too
+        self.mapping_route = {"checks": 0, "max": None}          # the mapping process's own connections to the truth (RFC-0069, ADR-0022): expected 0; counted only for a goal on a map the robot draws itself
         self.perception_route = {"checks": 0, "max": None}       # the perception process's own connections to the truth (RFC-0053 3.3, the second count): expected 0
         self.evaluator, self.navigator_profile = evaluator.meta, navigator_profile
         self.evaluator_copy = getattr(evaluator, "copy", None)      # the profile itself, kept in the official run only (not runner.json)
@@ -216,6 +224,19 @@ class GoalWatch:
             self.route["checks"] += 1
             self.route["max"] = max(self.route["max"] or 0, n)
         self._count_perception(address)
+        self._count_mapping(address)
+
+    def _count_mapping(self, truth_address) -> None:
+        """The mapping process's own connections to the truth's address and the referee's port, as `_count_perception` counts the perception process's: a mapper that held one would defeat ADR-0022, and
+        the navigator's count does not see it. Nothing for a goal on a known map."""
+        pid = getattr(getattr(self.runner, "mapper", None), "pid", None)
+        if not drawn(self.map_record) or not isinstance(pid, int):
+            return
+        routes = [a for a in (truth_address, ("127.0.0.1", self.runner.listen_port) if self.runner.listen_port else None) if a]
+        counts = [n for n in (truth_connections(pid, a) for a in routes) if n is not None]
+        if counts:
+            self.mapping_route["checks"] += 1
+            self.mapping_route["max"] = max(self.mapping_route["max"] or 0, sum(counts))
 
     def _count_perception(self, truth_address) -> None:
         """The second count (RFC-0053 3.3): the perception PROCESS's own connections to the truth's address and the referee's port. A model process that held one would defeat the sibling
@@ -347,6 +368,8 @@ class GoalWatch:
                     if self.pcp is not None and perceptioncheck.remote_of(self.pcp.path) == "live":
                         self.build = {**self.build, "remote": "live"}     # written only when a call reached a model (ADR-0028's amendment, rule 2); the run record has it from here, and runner.json
                         more["amend_run"] = {"build": self.build}
+                    if drawn(self.map_record):       # what the run says of its map is told again with the count, now that it is known
+                        more["amend_run"] = {**more.get("amend_run", {}), "map": {**self.map_record, "mapping_connections": dict(self.mapping_route)}}
                     if self.state in ENDS:
                         self.copy.finish(self.state, **more)
                     else:
@@ -397,7 +420,8 @@ class GoalWatch:
                 "truth_samples": self.sampler.samples if self.sampler else 0, "truth_error": self.sampler.error if self.sampler else None, "truth_copy": self.copy.stats(),
                 "truth_connections": dict(self.route), "evaluator_profile": self.evaluator, "navigator_profile": self.navigator_profile,
                 "evaluator_scene": self.runner.evaluator_scene, "evaluator_truth": self.evaluator_truth, "build": self.build,
-                "sensor_noise": self.sensor_noise, **({"map": self.map_record} if self.map_record else {}), **self.part_summary()}
+                "sensor_noise": self.sensor_noise, **({"map": self.map_record} if self.map_record else {}),
+                **({"mapping_connections": dict(self.mapping_route)} if drawn(self.map_record) else {}), **self.part_summary()}
 
     def perception_check(self) -> dict:
         try:
@@ -449,6 +473,9 @@ class GoalWatch:
         return out
 
 
+SELF_MEASURED = ("turn_scale",)       # the procedures whose own sensors are their reference: the truth is shown beside them only
+
+
 class CalibrationWatch:
     """The truth over one calibration (contract 1.3): sampled from the call that starts it, read at the marks the navigator names when
     it is done. The reference a procedure is evaluated by: how far the robot went between its first mark and its last, by the host's truth."""
@@ -467,6 +494,17 @@ class CalibrationWatch:
                               "to": b["pose"][:2]}
         return self.reference
 
+    def check_of(self, marks: list) -> dict | None:
+        """What the truth says the robot turned over each pair of marks `<name>-start` and `<name>-end`: shown beside a procedure that measures its turns by itself, never what
+        its value is worked out from."""
+        turns = {}
+        for a, b in zip(marks, marks[1:]):
+            if a["name"].endswith("-start") and b["name"] == a["name"].removesuffix("start") + "end":
+                turned = self.log.turned(a["wall_ns"], b["wall_ns"])
+                if turned is not None:
+                    turns[a["name"].removesuffix("-start")] = round(math.degrees(turned), 2)
+        return {"by": "truth", "turned_deg": turns} if turns else None
+
     def stop(self) -> None:
         if not self.stopped:
             self.stopped = True
@@ -476,11 +514,14 @@ class CalibrationWatch:
 class NavRunner:
     _starts = 0                # how many navigators this referee has started
     placing = False             # True while the navigator is stopped for a restart of the simulator (runner.place): its methods answer {error: placing}
+    check: dict | None = None         # what the truth says of a procedure that measures by itself, kept for later polls
     placement: dict | None = None     # runner.place's state, the one `runner.status` keeps (None until the first)
     host_service: HostService | None = None
     reader: str | None = None           # the reader's control address (set at start): the referee records for each goal over it
     perception_off: str | None = None   # why the perception process is off, when its row says so (no process runs; set at start)
     perception: dict | None = None      # the perception process's row (set at start): a second controller per goal, a second count, a check after it (RFC-0053 3.3)
+    live = False                        # the navigator draws its own map (RFC-0069): the mapping process runs beside it
+    mapper = None                       # that process (mapperproc.Mapper), None unless `live`
     listen_port: int | None = None      # the referee's own TCP port (set by the server that answers on it): the navigator may not connect to it either
 
     def __init__(self, host, data: Path, out: Path, scene: str = "apartment", client: str = "outpost-runner referee",
@@ -536,6 +577,10 @@ class NavRunner:
         self._cmd_tail = ["--robot", str(robot), "--depth", str(outpost_host.require_socket(host, "depth"))] + mapped + \
             (["--view", str(outpost_host.require_socket(host, "view"))] if robots.takes_views(self.variant) else [])
         self._place_lock = threading.Lock()
+        self.live = False               # the navigator runs on a map the robot draws itself, with the mapping process beside it (RFC-0069); a goal's `map_mode: live` begins it
+        self.mapper: mapperproc.Mapper | None = None
+        self.map_start: list | None = None      # where a simulated robot stood when its map began
+        self.map_sock = self.dir / "map.sock"
         self.log = open(self.out / "navigator.log", "a")
         self.proc = None
         self._rpc_lock = threading.Lock()
@@ -547,8 +592,15 @@ class NavRunner:
             self.close()
             raise
 
+    def _tail(self) -> list:
+        """The sockets the navigator is handed. On a map the robot draws itself: the robot's, the depth's, the mapping process's as `--map` (never the host's map socket) and, for a localisation that reads them, the view socket."""
+        if not self.live:
+            return self._cmd_tail
+        return ["--robot", str(self.robot_socket), "--depth", str(outpost_host.require_socket(self.host, "depth")), "--map", str(self.map_sock)] + \
+            (["--view", str(outpost_host.require_socket(self.host, "view"))] if robots.takes_views(self.variant, self.robot_name, live=True) else [])
+
     def _command(self) -> list:
-        return self._api_cmd + self._cmd_tail + \
+        return self._api_cmd + self._tail() + \
             ["--bind", str(self.sock), "--client", self.client, "--data", str(self.payload_data), "--out", str(self.out), "--scene", self.scene_id,
              "--variant", self.variant] + \
             (["--camera", str(self.camera_path)] if self.camera_path else []) + \
@@ -561,9 +613,46 @@ class NavRunner:
         the contract is refused before it serves). Started again by a placement, after the simulator restarted."""
         self._starts += 1
         env = navigator_env(self.log)                           # only the listed names (runfile.childenv); the names left out go to navigator.log
-        self.proc = subprocess.Popen(self._command(), stdout=self.log, stderr=subprocess.STDOUT, env=env, start_new_session=True)
-        self._connect()
-        self.hello = check_hello(self.api("hello"))
+        refused = None
+        if self.live:                                           # the mapping process just before the navigator that reads it
+            try:
+                self._start_mapper(env)
+            except mapperproc.MapperRefused as exc:
+                self.live, refused = False, exc                 # never a navigator that draws a map with none behind it: it runs as it does for a known map, and the goal is refused with the process's own line
+        try:
+            self.proc = subprocess.Popen(self._command(), stdout=self.log, stderr=subprocess.STDOUT, env=env, start_new_session=True)
+            self._connect()
+            self.hello = check_hello(self.api("hello"))
+        except BaseException:
+            self._stop_mapper()                                 # a navigator that did not start leaves no mapping process behind it
+            self.live = False
+            raise
+        if refused is not None:
+            raise refused
+
+    def _start_mapper(self, env: dict) -> None:
+        """`outpost-mapping serve` on the robot's socket and the host's view socket, with the profile and nothing else of the host's: not the truth's address, not the scene, not the image socket."""
+        try:
+            profile = resolve(Path(self.profile_file))
+            sensor = next((n for n, b in (load_profile(profile, self.variant).get("sensors") or {}).items() if isinstance(b, dict) and b.get("kind") == "depth_image"), None)
+            cmd = mapperproc.command(profile, self.variant, self.robot_socket, outpost_host.require_socket(self.host, "view"), self.map_sock, sensor, self._map_input())
+        except Exception as exc:        # noqa: BLE001 - a profile or a host that cannot name what the process needs: said as the process's own refusal
+            raise mapperproc.MapperRefused(f"{type(exc).__name__}: {exc}") from None
+        self.mapper = mapperproc.Mapper(cmd, self.map_sock, self.out / "mapping.log", env).start()
+        stood = self._stood() if self.has_truth else None       # the referee's read, for its record alone: where the map's frame lies in the home
+        self.map_start = [round(float(v), 4) for v in stood[1]] if stood else None
+
+    def _map_input(self) -> Path:
+        """A new file for what this mapper is given: one a start, never over an earlier one."""
+        n = 1
+        while (at := self.out / f"mapping-in-{n}.jsonl").exists():
+            n += 1
+        return at
+
+    def _stop_mapper(self) -> None:
+        if self.mapper is not None:
+            self.mapper.stop()
+            self.mapper = None
 
     def _stop_navigator(self) -> None:
         if self.rpc is not None:
@@ -577,6 +666,7 @@ class NavRunner:
                 self.proc.kill()
                 self.proc.wait(5)
         self.sock.unlink(missing_ok=True)
+        self._stop_mapper()                                     # just after the navigator that read it
 
     def _connect(self) -> None:
         end = time.monotonic() + STARTED_S
@@ -678,7 +768,12 @@ class NavRunner:
 
     def _start(self, p: dict, clock) -> dict:
         """`goal.start`. On a stepped clock this thread is a member that drives, so the clock goes on; the goal's watch takes over before it leaves."""
-        refused = scenemode.refusal(p, self.has_truth)      # before the last goal is closed, a profile is read or a file written
+        own_map = robots.live_localisation(self.variant, self.robot_name) is not None
+        refused = scenemode.refusal(p, self.has_truth, own_map)      # before the last goal is closed, a profile is read or a file written
+        if refused:
+            return {"error": refused}
+        want_live = p.get("map_mode") == scenemode.LIVE
+        refused = self._map_kept_refusal(p, want_live)
         if refused:
             return {"error": refused}
         refused = self._free_box_refusal(p)
@@ -693,14 +788,25 @@ class NavRunner:
         if usd is None and not hostsession.needs_perception(p):         # it asks for no pictures: it pays for none
             usd = 0.0
         p = self._measured_start(p)
+        switching = own_map and want_live != self.live
+        if switching and self._goal_running():          # the localisation is chosen when the navigator starts: a change is a restart, and never under a goal
+            return {"error": {"code": "goal_running", "message": "a goal is running: this goal draws its map "
+                              f"{'itself' if want_live else 'no more'}, which restarts the navigator, and that waits for the goal's end"}}
         if self.goal is not None:
             self.goal.finish()          # (the navigator API refuses a second goal while one runs: this one is over)
             self._merge(self.goal.route)
+        if switching or (want_live and (self.mapper is None or not self.mapper.alive())):
+            refused = self._set_live(want_live)
+            if refused:
+                return {"error": refused}
         # the evaluator reads the profile again at each goal, from the one source the navigator reads it from (the installation's
         # version, or the robot's own): a version chosen since applies to both from this goal (the operator's decision e)
         evaluator = robots.read_profile(registry.profile_file(self.robot_name), self.variant)   # errors are the caller's answer, never an exit
         map_record = None
-        if p.get("map_mode") is not None:       # `scene` (refusal passed it): the runner converts the scene, the navigator is handed a file (RFC-0040 3.5)
+        if want_live:           # no map is given: the navigator draws its own with the mapping process, and the run says what localisation and what mapper drew it (contract 1.18)
+            p = {k: v for k, v in p.items() if k not in ("map_mode", "start_pose")}       # nor where it stands in a home it does not know (ADR-0022): a start pose is the simulator's
+            map_record = {"mode": scenemode.LIVE, "start": self.map_start, "localisation": robots.localisation_used(self.variant, self.robot_name, live=True), "mapper": self.mapper.record()}
+        elif p.get("map_mode") is not None:       # `scene` (refusal passed it): the runner converts the scene, the navigator is handed a file (RFC-0040 3.5)
             try:
                 p, map_record = scenemode.hand_over(p, self.scene, self.evaluator_scene["checksum"], evaluator, self.out / "scene-maps")
             except (LookupError, ValueError, OSError) as exc:     # SceneError, GridFileError are ValueErrors
@@ -772,6 +878,39 @@ class NavRunner:
                                    f"{evaluator.meta['version']}): the profile changed while the goal started; it is cancelled, "
                                    f"start it again")
         return reply
+
+    def _goal_running(self) -> bool:
+        return self.goal is not None and not self.goal._done.is_set() and self.api("goal.status").get("state") == "running"
+
+    def _map_kept_refusal(self, p: dict, want_live: bool) -> dict | None:
+        """A real robot is placed by hand and its map is never begun again by a side effect (RFC-0069 section 5): a goal that names a start pose while the map is being drawn, or that
+        names no `map_mode: live` and so would end it, is refused `new_map_not_asked`. The only way to begin a new one there is `runner.place {new_map: true}` (`place`). A simulated robot
+        is placed by the simulator's restart, which begins a new map by itself."""
+        if self.has_truth or not self.live:
+            return None
+        if want_live and p.get("start_pose") is None:
+            return None
+        why = ("names a start pose, which would put the robot at a place the map being drawn does not have" if want_live
+               else "names no `map_mode: live`, which would end the map being drawn")
+        return {"code": "new_map_not_asked", "message": f"a map is being drawn on this real robot, and this goal {why}: a new map there is begun only by `runner.place {{new_map: true}}` (the robot "
+                                                       f"is placed by hand, and nothing begins a map by a side effect)"}
+
+    def _set_live(self, live: bool) -> dict | None:
+        """Restart the navigator, and the mapping process beside it, for a map the robot draws (`live`) or for a known one; no goal runs. None, or the refusal: a mapping process that cannot start
+        gives the goal its own last line as the reason, and the navigator is left running as for a known map."""
+        with self._place_lock:
+            if self.placing:
+                return {"code": "placing", "message": "the simulator is being restarted at the start pose and the navigator with it: ask runner.status until its placement is `placed`"}
+            if live and self.live and self.mapper is not None and not self.mapper.alive():
+                return {"code": "mapper_refused", "message": self.mapper.last_line() or "the mapping process has ended"}
+            self._calibration_stop()
+            self._stop_navigator()
+            self.live = live
+            try:
+                self._start_navigator()
+            except mapperproc.MapperRefused as exc:
+                return {"code": "mapper_refused", "message": str(exc)}
+        return None
 
     def truth_now(self) -> dict:
         """`runner.truth`: the simulator's truth now, `{pose: [x, y, yaw]}`, read by the referee, which holds the truth port's token (ADR-0022; the host service gives
@@ -851,9 +990,13 @@ class NavRunner:
 
         A goal with no start_pose never calls this: it continues where the robot stands. Refused with an {error} and no placement: bad params, a
         placement in progress (`placing`), a goal running (`goal_running`)."""
-        start, scene = p.get("start_pose"), p.get("scene")
-        if start is None and scene is None:
+        start, scene, new_map = p.get("start_pose"), p.get("scene"), p.get("new_map", False)
+        if new_map not in (True, False):
+            return {"error": {"code": "bad_place", "message": f"new_map is true or false, not {new_map!r}"}}
+        if start is None and scene is None and not new_map:
             return {"error": {"code": "bad_place", "message": "runner.place needs a start_pose {x, y, yaw}, a scene, or both"}}
+        if new_map and not self.live:
+            return {"error": {"code": "bad_place", "message": "new_map begins a new map of the robot's own, and none is being drawn: a goal with `map_mode: live` begins the first"}}
         if start is not None and not (isinstance(start, dict) and all(isinstance(start.get(k), (int, float)) and not isinstance(start.get(k), bool)
                                                                       and math.isfinite(start[k]) for k in ("x", "y", "yaw"))):
             return {"error": {"code": "bad_place", "message": f"start_pose is {{x, y, yaw}} in metres and radians, not {start!r}"}}
@@ -865,6 +1008,19 @@ class NavRunner:
             if self.goal is not None and not self.goal._done.wait(1.0):      # a goal that just ended is seen by its watch within WATCH_S
                 return {"error": {"code": "goal_running", "message": "a goal is running: cancel it before the robot is placed"}}
             pose = {k: float(start[k]) for k in ("x", "y", "yaw")} if start is not None else None
+            if not self.has_truth and self.live and start is not None and not new_map:
+                # a real robot is placed by hand and nothing here restarts: the map being drawn would go on from a place it was not drawn at, and beginning a new one is a thing to ask for
+                return {"error": {"code": "new_map_not_asked", "message": "a map is being drawn on this real robot and a placement by hand would put it where the map was not drawn: "
+                                                                          "ask `runner.place {start_pose, new_map: true}` to begin a new map there, or place it at no pose and keep this one"}}
+            if not self.has_truth and new_map:
+                self._calibration_stop()
+                self._stop_navigator()          # the navigator and the mapping process, both: the new map begins with a new belief
+                try:
+                    self._start_navigator()
+                except mapperproc.MapperRefused as exc:
+                    return {"error": {"code": "mapper_refused", "message": str(exc)}}
+                self.placement = {"state": "by_hand", "pose": pose, "truth_pose": None, "reason": None, "code": None, "new_map": True}
+                return dict(self.placement)
             if not self.has_truth:
                 self.placement = {"state": "by_hand", "pose": pose, "truth_pose": None, "reason": None, "code": None}
                 return dict(self.placement)
@@ -1016,11 +1172,17 @@ class NavRunner:
         reply = self.api(method, p)
         if method == "calibration.start" and isinstance(reply, dict) and reply.get("ok"):
             self._calibration_stop()
+            self.check = None
             if self.has_truth:
                 self.calibration = CalibrationWatch(self.host)
         elif method == "calibration.status" and isinstance(reply, dict) and reply.get("state") in CALIBRATION_ENDS:
             if reply["state"] == "done":
-                reply = {**reply, "reference": self.calibration.reference_of(reply.get("marks") or []) if self.calibration else None}
+                marks = reply.get("marks") or []
+                if reply.get("procedure") in SELF_MEASURED:
+                    self.check = self.check or (self.calibration.check_of(marks) if self.calibration else None)
+                    reply = {**reply, **({"check": self.check} if self.check else {})}
+                else:
+                    reply = {**reply, "reference": self.calibration.reference_of(marks) if self.calibration else None}
             self._calibration_stop()
         return reply
 

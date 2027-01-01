@@ -1,4 +1,4 @@
-"""The capability plugins any robot may name (RFC-0038 D8, step 7a): `diffdrive@1`, `range1d@1`, `dead_reckoning@1`, `looking@none` and
+"""The capability plugins any robot may name (RFC-0038 D8, step 7a): `diffdrive@1`, `range1d@1`, `dead_reckoning@1`, `own_map@1` (a map it draws itself), `looking@none` and
 the local controller `rules@1`. Step 9 built the first four for the NXT and the EV3 (as `lego_lab`); they are named for what they do, not for
 a robot. Each answers a navcore.interfaces Protocol; a robot's numbers are its profile's. This package imports no robot, no runner and no
 host library (scripts/check_boundaries.py).
@@ -10,16 +10,19 @@ of the plugins that exist for that robot alone (the duck's gait, head, mapd bind
 neither has is an error naming it. Plugins are Python classes only (RFC-0020 section 7, question 3).
 """
 
+from runfile.profile import LIVE_LOCALISATION
+
 from navcore.interfaces import RULES, LocalController, Localisation, Locomotion, Looking, RangeSensing
 
 from .dead_reckoning import DeadReckoning
 from .diffdrive import DiffDrive
 from .looking import NoLooking
 from .map_fix import MapFix
+from .own_map import OwnMap
 from .range1d import Range1d
 from .rules import Rules
 
-PLUGINS = {cls.ident: cls for cls in (DiffDrive, Range1d, DeadReckoning, MapFix, NoLooking, Rules)}
+PLUGINS = {cls.ident: cls for cls in (DiffDrive, Range1d, DeadReckoning, MapFix, OwnMap, NoLooking, Rules)}
 INTERFACES = {"locomotion": Locomotion, "range_sensing": RangeSensing, "localisation": Localisation, "looking": Looking,
               "local_controller": LocalController}
 
@@ -32,11 +35,17 @@ def resolve(interface: str, spec: str, own: dict | None = None):
     return cls
 
 
-def load(profile, own: dict | None = None) -> dict:
+def load(profile, own: dict | None = None, live: bool = False) -> dict:
     """One instance of each interface's plugin the profile names, built from the profile (no I/O: sockets are opened by the navigator when it
-    binds them). A learned local controller is left to the robot's own `local_controller`: it needs the run's model file."""
+    binds them). A learned local controller is left to the robot's own `local_controller`: it needs the run's model file.
+    `live`: the run draws its own map (RFC-0069), so the localisation is the profile's `plugins.localisation_live` in place of `plugins.localisation`; a profile with none runs its
+    `plugins.localisation` (a robot that never knows its home names own_map@1 there). Without `live` the profile's `localisation_live` is not loaded: a run on a known map is as it was."""
     out = {}
-    for interface, spec in profile.plugins.data.items():
+    names = dict(profile.plugins.data)
+    named = names.pop(LIVE_LOCALISATION, None)
+    if live and named is not None:
+        names["localisation"] = named
+    for interface, spec in names.items():
         if interface == "local_controller" and spec.startswith("learned@"):
             continue
         plugin = resolve(interface, spec, own)(profile)

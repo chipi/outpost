@@ -8,7 +8,8 @@ differs between environments (`sim`, `real`): a variant is merged on the base an
 
 Rules the validator holds (RFC-0020 PHASE3-PREP §A2):
   - unknown fields are errors, at every level;
-  - `plugins` names every interface the blocks need (`locomotion`, `range_sensing`, `localisation`, `looking`) as `name@version`;
+  - `plugins` names every interface the blocks need (`locomotion`, `range_sensing`, `localisation`, `looking`) as `name@version`; `localisation_live`
+    may name a second localisation, the one a run uses when it draws its own map (RFC-0069), beside `localisation`, the one used with a known map;
   - a number that differs between variants sits in a block that carries `measured` and `why` (how it was measured, and what it fixed);
   - each of the error budget's terms is whole, in the base or a variant: value, stat, n, procedure, measured, why (RFC-0034 3.1);
     one not measured (value null) has no stat or n, a derived one (stat `derived: ...`) no n or procedure;
@@ -187,6 +188,9 @@ def check_rates(rates) -> dict:
 PROFILE_VERSION = 4
 ENVIRONMENTS = ("sim", "real")
 INTERFACES = ("locomotion", "range_sensing", "localisation", "looking", "local_controller")
+# a second name for an interface, not an interface: the localisation a run uses when it draws its own map (`map_mode: live`, RFC-0069), while `plugins.localisation` stays the one used
+# with a known map. It names a plugin of the localisation interface and needs `plugins.localisation` beside it; navcore.plugins.load takes it only when asked for the live map
+LIVE_LOCALISATION = "localisation_live"
 # the blocks that need an interface's plugin: a profile with the block names the plugin
 NEEDS = {"locomotion": "locomotion", "sensors": "range_sensing", "localisation": "localisation", "looking": "looking"}
 # `looking@none` is the one name with no version: a robot that cannot look (RFC-0038 section 3.3); loosening the pattern keeps every file read before
@@ -325,7 +329,7 @@ SCHEMA = {
     "footprint": {"shape": "str", "radius_m": "pos", "height_m": "pos", "overhead_clear_m": "pos", "lethal_m": "pos", "narrow_lethal_m": "pos", "inflate_m": "pos",
                   "standoff_m": "pos", "goal_clearance_m": "pos", "alert_m": "pos", "reach_m": "pos"},
     "locomotion": {
-        "cruise_mps": "pos", "slowest_mps": "pos", "yaw_max_rad_s": "pos", "yaw_gain": "pos", "kick_rad_s": "pos", "kick_s": "pos",
+        "cruise_mps": "pos", "drive_mps": "pos", "slowest_mps": "pos", "yaw_max_rad_s": "pos", "turning_rad_s": "pos", "yaw_gain": "pos", "kick_rad_s": "pos", "kick_s": "pos",
         "hold_rad_s": "pos", "restep_rad": "pos", "pivot_first_deg": "pos", "pivot_done_deg": "pos", "slow_yaw_rad_s": "pos",
         "slow_clearance_m": "pos", "lookahead_m": "pos", "lookahead_near_m": "pos", "goal_tol_m": "pos", "step_over_m": "pos",
         "accel_mps2": "pos", "brake_mps2": "pos",       # optional: how fast the walk speeds up, and how early it slows for the goal; without them at once, and at the goal
@@ -355,13 +359,17 @@ SCHEMA = {
                      # metres carried backwards per radian turned, either way, that the wheels do not count (needs a gyro: legoconnect settings.py)
                      "turn_slip_m_per_rad": "num",
                      # optional: with the wheels still, a gyro's change no faster than this is its drift and not a turn (needs a gyro: legoconnect state.py)
-                     "gyro_rest_deg_s": "pos"},
+                     "gyro_rest_deg_s": "pos",
+                     # optional: the share of a clockwise turn the gyro does not report (needs a gyro: legoconnect state.py)
+                     "gyro_cw_short": "nonneg"},
         "fix": {"jump_m": "pos", "jump_rad": "pos", "record_m": "pos", "loop_credit_s": "pos", "hold_n": "int", "hold_agree_m": "pos",
                 "hold_agree_rad": "pos", "offset_max_m": "pos", "offset_half_s": "pos", "move_m": "pos", "move_rad": "pos",
                 "parted_m": "pos", "parted_rad": "pos"},
         "landmarks": {"match_m": "pos", "range_m": "pos", "anchor_range_m": "pos", "anchor_n": "int", "anchor_spread_m": "pos",
                       "window_s": "pos", "min_n": "int", "spread_m": "pos", "deadband_m": "pos", "gain": "pos", "max_step_m": "pos"},
         "closure": {"agree_m": "pos"},
+        # optional, for a robot that draws its own map (own_map@1): a gyro learns its drift only while the robot stands, so it stands `stand_for_s` before its first move and every `stand_every_s`
+        "rest": {"stand_every_s": "pos", "stand_for_s": "pos"},
     },
     "error_budget": {"cliff_stop_m": "pos", "corridor_m": "pos", "drop_lethal_m": "pos", "drop_inflate_m": "pos", "edge_lethal_m": "pos",
                      "edge_inflate_m": "pos", "confirm_m": "pos", "glanced_m": "pos", "absorb_m": "pos", "hold_off_m": "pos",
@@ -822,9 +830,11 @@ def _check_one(p: dict, where: str) -> None:
     plugins = p["plugins"]
     if not isinstance(plugins, dict):
         raise FormatError(f"{where}.plugins must be an object of interface: name@version")
-    extra = set(plugins) - set(INTERFACES)
+    extra = set(plugins) - set(INTERFACES) - {LIVE_LOCALISATION}
     if extra:
-        raise FormatError(f"{where}.plugins: unknown interfaces {sorted(extra)} (the interfaces are {list(INTERFACES)})")
+        raise FormatError(f"{where}.plugins: unknown interfaces {sorted(extra)} (the interfaces are {list(INTERFACES)}, and {LIVE_LOCALISATION} for the localisation of a run with a map of its own)")
+    if LIVE_LOCALISATION in plugins and "localisation" not in plugins:
+        raise FormatError(f"{where}.plugins.{LIVE_LOCALISATION} is the localisation used with a map the robot draws itself: plugins.localisation, the one used with a known map, must be named too")
     for k, v in plugins.items():
         if k == "local_controller" and isinstance(v, str) and LEARNED.match(v):
             continue

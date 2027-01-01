@@ -41,4 +41,12 @@ nav.localisation.walls = None
 nav.sync_memory()
 check("a correction passed over is not owed later", nav.moved == [], nav.moved)
 
+# 2027-01-01, five recorded drives without a map: turned together 12 to 65 times, a third of what the longest remembered ended over 0.15 m from anything real, across open floor it then would not drive
+nav = Told(None)
+nav.localisation.draws_own = True
+for k in range(3):
+    nav.frame = (0.0, 0.0, 0.03 * (k + 1))
+    nav.sync_memory()
+check("a map it draws itself: what is on it stays, a correction there moves the robot", nav.moved == [], nav.moved)
+
 finish("the memory on a known map")

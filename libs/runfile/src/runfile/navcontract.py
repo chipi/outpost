@@ -3,7 +3,7 @@ its navigator API answer by them; the runner and Mission Control check what a na
 
 from runfile.cameracontract import CAMERA_CONTRACT  # noqa: F401  the camera socket's version, defined once in cameracontract (the real face's checker holds it too)
 
-CONTRACT = "1.16"    # 1.1 (2026-11-23): the navigator API's goal.status adds `anomalies` (phase 5 item 3 step 3);
+CONTRACT = "1.18"    # 1.1 (2026-11-23): the navigator API's goal.status adds `anomalies` (phase 5 item 3 step 3);
 #                      1.2 (2026-11-23): goal.start takes `not_enforced`, the guardrails its runner could not check;
 #                      1.3 (2026-11-23): the navigator API's calibration.* methods (phase 5 item 4a unit A3);
 #                      1.4 (2026-11-23): a not_enforced contact, fall or drop_clearance is checked by the navigator API's robot (B3)
@@ -19,6 +19,8 @@ CONTRACT = "1.16"    # 1.1 (2026-11-23): the navigator API's goal.status adds `a
 #                      1.14 (2026-12-28): goal.status's `progress` may carry `looks` and `seen_objects`: the floor each answered picture covered, the objects confirmed (RFC-0061 S4)
 #                      1.15 (2026-12-29): a perception go_to_object may name several `kinds`, found in one search; its result is {found, missing, seen_share, seen_but}
 #                      1.16 (2026-12-29): goal.start's budget may carry `usd`, what the goal may spend on a model: the runner's, never sent on; a goal's end may carry `progress.spend {usd, calls, unpriced}`, the runner's too
+#                      1.17: taken by another change, not in this tree
+#                      1.18 (2026-12-31): the runner's `map_mode` may be `live`: no map is given and the robot draws its own, with a mapping process the runner starts beside the navigator (RFC-0069); the navigator's launch argument `--map SOCKET`; `runner.place` takes `new_map`; the run's `map` says `live`, its localisation and its mapper
 
 # A goal's states: `idle` before the first goal, `running`, then one end. Each end's meaning is in CONTRACT.md.
 ENDS = ("reached", "done", "refused", "not_found", "timeout", "stalled", "stopped_by_guardrail", "cancelled", "interrupted",

@@ -168,12 +168,13 @@ RECS = records()
 # a robot that is a body with a kit (RFC-0039's revision of 2026-12-25) has the body's profile but for the kit's blocks (tests/test_kit_variants.py holds that), so the body's wheel
 # geometry, measured on the body's model, is its numbers too: its records are the body's, and its own only for what the body does not have (KIT_OWN: where the kit's camera is on the standing robot)
 BODY_OF = {r.parent.name: json.loads(r.read_text())["calibration_from"] for r in sorted((REPO / "robots").glob("*/robot.json")) if "calibration_from" in json.loads(r.read_text())}
-KIT_OWN = {"ev3-base-oak": {"sensors.perception.standing_pitch_deg": "sim-measured", "sensors.perception.standing_z_m": "sim-measured"}}
+KIT_OWN = {"ev3-base-oak": {"sensors.perception.standing_pitch_deg": "sim-measured", "sensors.perception.standing_z_m": "sim-measured",
+                            "localisation.odometry.gyro_cw_short": "sim-measured"}}      # its gyro's right turns: the operator's go of 2026-12-31
 by_robot = {r: {env: [rec for rb, e, _, rec in RECS if rb in (r, BODY_OF.get(r, r)) and e == env] for env in ENVS} for r in PROFILES}
 
 check("the repo has the seven robots' profiles (the bench rig is one: it has no drive and no battery; the EV3 base with a kit is another)",
       sorted(PROFILES) == ["bench-rig", "duck", "ev3-base", "ev3-base-oak", "ev3-spike3r", "ev3-track3r", "nxt-shooterbot"], sorted(PROFILES))
-check("a kit variant's own records name the kit camera's standing pitch and height, in the simulator, and nothing else: for the rest its robot.json names the body whose records it inherits, and says the geometry was measured on the bare body, without the kit's 0.76 kg",
+check("a kit variant's own records name the kit camera's standing pitch and height and what its gyro leaves out of a right turn, in the simulator, and nothing else: for the rest its robot.json names the body whose records it inherits, and says the geometry was measured on the bare body, without the kit's 0.76 kg",
       BODY_OF == {"ev3-base-oak": "ev3-base"} and all({(e, p) for rb, e, _, rec in RECS if rb == v for p in rec["values"]} == {("sim", p) for p in KIT_OWN[v]} for v in BODY_OF)
       and all("without the kit's 0.76 kg" in json.loads((REPO / "robots" / v / "robot.json").read_text())["calibration_why"] for v in BODY_OF))
 
@@ -197,7 +198,7 @@ check("the duck's sim record names those three and nothing else",
       by_robot["duck"]["sim"] and set(by_robot["duck"]["sim"][0]["values"]) == DUCK_SIM, [sorted(r["values"]) for r in by_robot["duck"]["sim"]])
 others = {r: {p: k for env in ENVS for p, k in kinds(merged(raw, env)) if k in KIND_OF.values()} for r, raw in PROFILES.items() if r != "duck"}
 ODOMETRY = {f"localisation.odometry.{k}": "sim-measured" for k in ("sprocket_diameter_m", "track_width_m")}      # RFC-0044 step 4a: the simulator's own geometry
-check("no other robot has a measured value but the NXT's, the EV3 base's (and the base with a kit, which has its numbers) and the Track3r's (sim variant only) wheel geometry, and the kit camera's standing pitch and height, `sim-measured` (nothing is measured on a real robot)",
+check("no other robot has a measured value but the NXT's, the EV3 base's (and the base with a kit, which has its numbers) and the Track3r's (sim variant only) wheel geometry, and the kit camera's standing pitch and height and its gyro's right turns, `sim-measured` (nothing is measured on a real robot)",
       others == {r: {**(ODOMETRY if r in ("nxt-shooterbot", "ev3-base", "ev3-base-oak", "ev3-track3r") else {}), **KIT_OWN.get(r, {})} for r in others}, others)
 check("no robot has a real/ record: nothing has been measured on a real robot", not [(r, f.name) for r, e, f, _ in RECS if e == "real"])
 check("the three terms' records agree with the profile: the value, the term's stat and its n",

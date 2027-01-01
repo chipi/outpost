@@ -14,7 +14,7 @@ from navcore.frames import move_xy
 from navcore.grid import LETHAL_COST, CostGrid, EmptyMap, clearance, plan
 from navcore import anomaly as anom
 from navcore.decision import decision
-from navcore.navigator import FLOOR_CELL_M, NO_MAP, Navigator
+from navcore.navigator import FLOOR_CELL_M, NO_MAP, Navigator, off_unseen
 
 # the events that end an exploration before its time (its runner reads them): a stop is named by what stopped it
 ENDS = ("trapped", "no_frontier_left", "stopped_by_guardrail", "cancelled")
@@ -80,7 +80,7 @@ class Explorer:
             return False
         if pose:
             try:
-                room = clearance(self.nav.grid().with_points(self.nav.blocked + self.nav.semantic_points()), pose[:2],
+                room = clearance(off_unseen(self.nav, self.nav.grid().with_points(self.nav.blocked + self.nav.semantic_points())), pose[:2],
                                  self.nav.pivot_obstacle_m)
             except EmptyMap:
                 room = self.nav.pivot_obstacle_m
@@ -162,7 +162,7 @@ class Explorer:
         except EmptyMap:
             return
         seen = self.nav.blocked + self.nav.semantic_points()
-        costs = costs.covering([pose[:2]] + seen + self.nav.drops + self.nav.edges).with_points(seen)
+        costs = off_unseen(self.nav, costs.covering([pose[:2]] + seen + self.nav.drops + self.nav.edges).with_points(seen))
         costs = costs.with_blocked(self.nav.drops, self.nav.drop_lethal_m, self.nav.drop_inflate_m).with_blocked(self.nav.edges, self.nav.edge_lethal_m,
                                                                                                self.nav.edge_inflate_m)
 
@@ -228,7 +228,7 @@ class Explorer:
                 # (trial 6 picked a goal the navigator then scored lethal).
                 costs = self.nav.grid()
                 seen = self.nav.blocked + self.nav.semantic_points()
-                costs = self.hazard_costs(costs.covering([pose[:2]] + seen).with_points(seen))
+                costs = self.hazard_costs(off_unseen(self.nav, costs.covering([pose[:2]] + seen).with_points(seen)))
             except EmptyMap:
                 self.survey()
                 continue

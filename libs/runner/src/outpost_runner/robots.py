@@ -103,9 +103,26 @@ def declares_map(variant: str, name: str | None = None) -> bool:
     return bool(load_profile(profile_file(name), variant).get("localisation.source"))
 
 
-def takes_views(variant: str, name: str | None = None) -> bool:
-    """Whether the robot's localisation puts it on a known map by views of distances (`map_fix`), so its navigator is given the `view` socket. Read from the profile alone."""
-    return str(load_profile(profile_file(name), variant).get("plugins.localisation") or "").startswith("map_fix@")
+OWN_MAP = "own_map@"
+
+
+def localisation_used(variant: str, name: str | None = None, live: bool = False) -> str:
+    """The localisation a run of this robot uses, from its profile alone: `plugins.localisation`, or with `live` (a map the robot draws itself, `map_mode: live`) its
+    `plugins.localisation_live` when it names one. The navigator chooses the same way when it starts (navcore.plugins.load)."""
+    named = load_profile(profile_file(name), variant).get("plugins") or {}
+    return str((named.get("localisation_live") if live else None) or named.get("localisation") or "")
+
+
+def live_localisation(variant: str, name: str | None = None) -> str | None:
+    """The own-map localisation a `map_mode: live` goal runs on (`own_map@1`), or None when the profile has none: such a robot is not asked for a map of its own."""
+    spec = localisation_used(variant, name, live=True)
+    return spec if spec.startswith(OWN_MAP) else None
+
+
+def takes_views(variant: str, name: str | None = None, live: bool = False) -> bool:
+    """Whether the localisation this run uses puts the robot on a known map by views of distances (`map_fix`), or draws its own map from them and keeps a short memory of near
+    things by them (`own_map`), so its navigator is given the `view` socket. Read from the profile alone."""
+    return localisation_used(variant, name, live).startswith(("map_fix@", OWN_MAP))
 
 
 def variant(host, name: str | None = None) -> str:

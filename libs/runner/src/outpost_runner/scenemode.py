@@ -35,11 +35,19 @@ SOURCE = "scene"                                                          # what
 IDENTITY = {"x": 0.0, "y": 0.0, "yaw": 0.0}
 
 
-def refusal(p: dict, has_truth: bool) -> dict | None:
+LIVE = "live"          # contract 1.18: no map is given, the robot draws its own (RFC-0069); the runner's alone, like `scene`
+
+
+def refusal(p: dict, has_truth: bool, own_map: bool = False) -> dict | None:
     """`{code, message}` for a `goal.start` whose `map_mode` may not be taken, else None (also when it has no `map_mode`). Before anything is
-    converted, leased or moved."""
+    converted, leased or moved. `own_map`: the robot's profile names an own-map localisation (robots.live_localisation), so `live` is a mode it has; for any other robot `live` is
+    refused as every mode but `scene` was before 1.18, in the same words."""
     mode = p.get("map_mode")
     if mode is None:
+        return None
+    if mode == LIVE and own_map:
+        if p.get("map") is not None:
+            return {"code": "bad_map_mode", "message": "map_mode live is no given map: a goal that also names a `map` has two"}
         return None
     if mode not in MODES:
         return {"code": "bad_map_mode", "message": f"map_mode is {' or '.join(MODES)} here, not {mode!r}: a prior map is named by `map`, and a goal with neither "

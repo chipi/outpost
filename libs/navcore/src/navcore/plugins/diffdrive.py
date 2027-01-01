@@ -35,6 +35,18 @@ class ArcLimits:
     clear_mm: float
 
 
+def turn_rate(profile) -> float:
+    """How fast the robot turns, rad/s: `locomotion.turning_rad_s`, or without it the fastest it can (`yaw_max_rad_s`, by which the connector makes a turn into wheel speeds)."""
+    most, own = number(profile, "locomotion.yaw_max_rad_s"), profile.get("locomotion.turning_rad_s")
+    return most if own is None else min(most, float(own))
+
+
+def drive_speed(profile) -> float:
+    """How fast the robot drives, m/s: `locomotion.drive_mps`, or without it the fastest it can (`cruise_mps`, by which the connector makes a speed into wheel speeds)."""
+    most, own = number(profile, "locomotion.cruise_mps"), profile.get("locomotion.drive_mps")
+    return most if own is None else min(most, float(own))
+
+
 def odom_pose(state: dict) -> tuple:
     o = state["odom"]
     return o["position"][0], o["position"][1], o["yaw"]
@@ -47,8 +59,9 @@ class DiffDrive:
 
     def __init__(self, profile):
         n = lambda path: number(profile, path)      # noqa: E731
-        self.cruise_mps, self.slowest_mps = n("locomotion.cruise_mps"), n("locomotion.slowest_mps")
-        self.yaw_max_rad_s, self.yaw_gain = n("locomotion.yaw_max_rad_s"), n("locomotion.yaw_gain")
+        self.cruise_mps, self.slowest_mps = drive_speed(profile), n("locomotion.slowest_mps")
+        self.yaw_max_rad_s, self.yaw_gain = turn_rate(profile), n("locomotion.yaw_gain")
+        self.calm = self.yaw_max_rad_s < n("locomotion.yaw_max_rad_s")       # it turns slower than it could, so a bend it cannot turn fast enough for is driven slower
         self.pivot_first_rad = math.radians(n("locomotion.pivot_first_deg"))
         self.pivot_done_rad = math.radians(n("locomotion.pivot_done_deg"))
         self.pivot_vx = n("locomotion.pivot.vx_mps")
@@ -102,7 +115,10 @@ class DiffDrive:
         if st.turning:
             return Twist(self.slowest_mps if not pivot_ok else self.pivot_vx, vyaw)
         hard = abs(vyaw) >= self.yaw_max_rad_s / 2
-        return Twist(self.slowest_mps if (near or close) and hard else self.cruise_mps, vyaw)
+        cruise = self.cruise_mps
+        if self.calm and abs(self.yaw_gain * err) > self.yaw_max_rad_s:
+            cruise = max(self.slowest_mps, cruise * self.yaw_max_rad_s / abs(self.yaw_gain * err))        # the same bend, slower
+        return Twist(self.slowest_mps if (near or close) and hard else cruise, vyaw)
 
     def can_pivot(self, room_m: float, xy: tuple, drops: list, edges: list) -> bool:
         return pivot.can_pivot(room_m, xy, drops, edges, self.pivot_obstacle_m, self.pivot_drop_m, self.pivot_edge_m)

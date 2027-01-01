@@ -141,6 +141,10 @@ def load_scene(path) -> tuple:
     for look in ("markings", "ground"):
         if scene.get(look):
             meta[look] = scene[look]
+    # a challenge room keeps its flat floor: its pits are judged by the evaluator, and the runs recorded there were driven on it
+    drops = [] if scene.get("kind") == "challenge" else [(h["x0"], h["x1"], h["y0"], h["y1"]) for h in scene.get("hazards") or [] if h.get("kind") == "drop"]
+    if drops:
+        meta["drops"] = drops
     return boxes, scene.get("bounds"), meta
 
 

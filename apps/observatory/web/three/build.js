@@ -348,7 +348,7 @@ function pinTexture(shape) {
 const sevHex = (s) => (s === 'critical' || s === 'major' ? C.error : s === 'minor' ? C.warn : C.dim);
 
 const epochAt = (run, t) => {
-  let e = run.epochs[0];
+  let e = run.epochs[0] || { map_to_world: [0, 0, 0] };          // nothing said where its map lies in the home (a real robot, a map of its own): drawn as it is
   for (const x of run.epochs) if (x.from_t <= t) e = x;
   return e.map_to_world;
 };

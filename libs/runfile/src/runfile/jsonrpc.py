@@ -171,14 +171,16 @@ class Stream:
     not a file made of it: a file object cannot be read again after its first timeout.
 
     `confirm` (a stepped run, RFC-0062): the subscription asks for it, is in place when this returns, and every message is confirmed with a `stream.dealt` once
-    `on_message` has returned, which is what its sender waits for before time goes on."""
+    `on_message` has returned, which is what its sender waits for before time goes on.
+
+    `on_refused(message)` is called when the other side answers the subscription with an error: nothing will ever come on it."""
 
     def __init__(self, path, method: str, params: dict | None, notification: str, on_message=None, hello: dict | None = None,
-                 timeout: float = 1.0, confirm: bool = False):
+                 timeout: float = 1.0, confirm: bool = False, on_refused=None):
         self.latest = None
         self.error = None
         self._notification, self._on_message, self._path = notification, on_message, str(path)
-        self._stop = threading.Event()
+        self._stop, self._on_refused = threading.Event(), on_refused
         self._confirm, self._answered = confirm, threading.Event()
         if confirm:
             params = {**(params or {}), "confirm": True}
@@ -223,6 +225,8 @@ class Stream:
                                 self._sock.sendall(b'{"jsonrpc": "2.0", "method": "stream.dealt"}\n')
                     elif msg.get("id") == 1:
                         self._answered.set()
+                        if msg.get("error") and self._on_refused:
+                            self._on_refused(msg["error"].get("message") or "no reason given")
         except Exception as exc:                                    # noqa: BLE001 - kept in .error, and raised as it always was
             if self._stop.is_set() and isinstance(exc, (OSError, ValueError)):
                 return                                              # closed under the read

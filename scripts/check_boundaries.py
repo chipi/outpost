@@ -57,6 +57,7 @@ MODULES = {
     "navcore": "navcore",
     "outpost_connect": "outpost_connect",
     "worldmodel": "worldmodel",
+    "slam": "slam",
     "outpost_host": "outpost_host",
     "observatory": "observatory",
     "mission_control": "mission_control",
@@ -77,6 +78,7 @@ MODULES = {
     "outpost_modelgate": "outpost_modelgate",
     "outpost_modelgate_serve": "outpost_modelgate_serve",
     "outpost_perception": "outpost_perception",
+    "outpost_mapping": "outpost_mapping",
     "learning": "learning",
     "outpost_train": "outpost_train",
     "worlds": "worlds",
@@ -98,6 +100,7 @@ ALLOWED = {
     # the LEGO connector (RFC-0038 section 3.4): the run format's dead-reckoning and JSON-RPC, the gate's protocol; no robot, no navigator
     "outpost_connect": {"runfile", "robotgate"},
     "worldmodel": set(),
+    "slam": set(),
     "outpost_host": {"runfile"},       # the host service reads the installation, the registry and the scene (ADR-0040 decision 11); never the runner or a robot
     # `learning` (RFC-0057, the operator's go 2026-12-26): `outpost-runner model import --bundle` is the import's one route, bound to the CLI in steps 1 and 2; Mission Control gained it with its ledger in step 4
     "outpost_runner": {"runfile", "robotgate", "worldmodel", "outpost_host", "learning"},
@@ -130,6 +133,9 @@ ALLOWED = {
     # asks a model through the gateway library and writes an MCAP part in runfile's schemas; it never imports the runner or the host library, and the truth's
     # modules stay out of it (FORBIDDEN_MODULES): it sees the camera's image through a socket and nothing of the simulator
     "outpost_perception": {"runfile", "outpost_modelgate"},
+    # the mapping process (RFC-0069 step 4): a program the host service will start beside the navigator, as perception is; it feeds a mapper the robot's odometry and views through the line `slam` defines and
+    # answers on a socket. The navigator's side of that socket (navcore's `own_map@1`) imports neither it nor `slam`: only the socket joins them
+    "outpost_mapping": {"runfile", "slam"},
     # training jobs and results (RFC-0057 sections 2 and 5, the operator's go 2026-12-26): the installation and the model record from runfile, the canonical JSON and the
     # key-file reader from the gateway library; the runner's model writer comes in as an argument (a callable), never an import, so the runner may import this unit
     "learning": {"runfile", "outpost_modelgate"},
@@ -176,6 +182,8 @@ FORBIDDEN_MODULES = {
     "outpost_modelgate_serve": ("runfile.truthcopy", "runfile.scenefile", "runfile.scenemap"),
     # the perception process, for the same reason (RFC-0053 3.8.6): it never reads the scene or the truth, and the referee's `perception_check` places its answers on the evaluator side alone
     "outpost_perception": ("runfile.truthcopy", "runfile.scenefile", "runfile.scenemap"),
+    # the mapping process, for the same reason: it sees the view socket and the robot's odometry as a real robot gives them, never the truth or the scene
+    "outpost_mapping": ("runfile.truthcopy", "runfile.scenefile", "runfile.scenemap"),
     # the Workshop, for the same reason: a bench reads a sensor as a real robot gives it, never the simulator's truth or the scene; and, as Mission Control,
     # it never opens the run store: it builds a run's header (runfile.keys, runfile.sensors.STAND) and reads runs through the Observatory's API (RFC-0042's
     # amendment of 2026-12-22, A2 and A4)

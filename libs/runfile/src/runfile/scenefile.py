@@ -168,7 +168,7 @@ def _colour(who: str, c) -> None:
 
 def carried(raw: dict, where: str = "the scene") -> None:
     """SceneError, naming it, for anything in the scene that a simulator's converter would leave out: a field nobody knows, a shape, a marking or a ground that is not one. `floors` (slabs)
-    and `hazards` are the duck's converter's; the LEGO robots' ground is one plane, and a drop in it is the evaluator's, not the simulator's."""
+    are the duck's converter's. A drop in `hazards` is a hole in the LEGO robots' floor too, but in a challenge room, whose floor is one plane and whose pits are the evaluator's."""
     check_version(raw, where)
     unknown = sorted(set(raw) - set(CARRIED_FIELDS))
     if unknown:

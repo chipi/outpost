@@ -26,9 +26,15 @@ SEES = {"footprint.standoff_m": 0.25, "locomotion.step_over_m": 0.01, "looking.f
         # the operator's go of 2026-12-29, in the simulator only: a gentle start, a brake before the goal, and nearer to it before it counts as reached
         "locomotion.accel_mps2": 1.0, "locomotion.brake_mps2": 1.0, "locomotion.goal_tol_m": 0.08,
         # the operator's go of 2026-12-30, in the simulator only: with its wheels still it does not turn, and with no room to turn it backs over the ground just driven
-        "localisation.odometry.gyro_rest_deg_s": 1.5, "locomotion.back.retrace_m": 0.4, "locomotion.back.retrace_mps": 0.1}
-SEES_PLUGIN = {"localisation": "map_fix@1"}        # its position is put right on the known map by its depth camera, in the simulator only (the operator's go of 2026-12-29); every other plugin is the body's
+        "localisation.odometry.gyro_rest_deg_s": 1.5, "locomotion.back.retrace_m": 0.4, "locomotion.back.retrace_mps": 0.1,
+        # the operator's go of 2026-12-31, in the simulator only: what its gyro leaves out of a right turn is put back, as it measured it by a wall
+        "localisation.odometry.gyro_cw_short": 0.025,
+        # the operator's go of 2027-01-01, in the simulator only: it drives and turns calmly, not as fast as it can
+        "locomotion.drive_mps": 0.25, "locomotion.turning_rad_s": 0.8}
+SEES_PLUGIN = {"localisation": "map_fix@1", "localisation_live": "own_map@1"}        # its position is put right on the known map by its depth camera, in the simulator only (the operator's go of 2026-12-29); every other plugin is the body's
 SEES_DRIFT = {"drift_deg_s": 0.5, "cw_under": 0.025}      # its simulated gyro errs as a real one was measured to (the operator's go of 2026-12-30); the kit's alone, for its camera puts it right
+OWN_MAP = {"localisation.rest": {"stand_every_s": 45.0, "stand_for_s": 3.0}, "sensors.odometry": {"kind": "odometry", "noise": {"along_per_m": 0.02, "turn_per_rad": 0.01}},
+           "sensors.depth_camera": {"noise": {"range_sd_m": 0.05}}}      # what drawing its own map needs, in the simulator only (RFC-0069; the operator's go of 2026-12-31), as is `localisation_live`
 SEES_GOALS = ("go_to_object", "go_to_area")     # the second by the same go
 SEEN_BY = {"name": "remote-model", "interface": "perception", "kinds": ["red_cube", "green_cube", "blue_cube", "yellow_cube"], "frame": "robot"}
 
@@ -68,6 +74,12 @@ def without_kit(raw):
         gyro = p["variants"]["sim"]["sensors"]["gyro"]
         if set(gyro) <= {"noise", "provenance", "measured", "why"}:
             del p["variants"]["sim"]["sensors"]["gyro"]
+    if "payload" in raw:
+        for path, value in OWN_MAP.items():
+            block, key = path.split(".")
+            at = p["variants"]["sim"].get(block, {})
+            if {k: v for k, v in at.get(key, {}).items() if k not in ("provenance", "measured", "why")} == value:
+                del at[key]
     if not p["variants"]["sim"].get("sensors", True):
         del p["variants"]["sim"]["sensors"]
     if "payload" in raw:           # and what a goal that finds its object by that block needs (RFC-0058 a4+; the operator's go of 2026-12-27): these values, no other
@@ -106,6 +118,7 @@ for body, variants in VARIANTS.items():
               == [set(sim.get("sensors.perception.vocabulary"))] and profile.load_profile(ROBOTS / name / "profile.json", "real").get("capabilities")["recognisers"] == [])
         for what, change in (("another stand distance", lambda q: q["footprint"].update(standoff_m=0.2)), ("one more goal kind", lambda q: q["capabilities"]["navigator"]["goal_kinds"].append("explore")),
                              ("one more recognised kind", lambda q: q["capabilities"]["recognisers"][0]["kinds"].append("sofa")), ("a speed of its own", lambda q: q["locomotion"].update(cruise_mps=0.1)),
+                             ("another depth noise", lambda q: q["sensors"]["depth_camera"]["noise"].update(range_sd_m=0.02)), ("another rest", lambda q: q["localisation"]["rest"].update(stand_for_s=1.0)),
                              ("another turn slip", lambda q: q["localisation"]["odometry"].update(turn_slip_m_per_rad=0.02)), ("another steering gain", lambda q: q["locomotion"].update(yaw_gain=2.0))):
             other = copy.deepcopy(raw)
             change(other["variants"]["sim"])

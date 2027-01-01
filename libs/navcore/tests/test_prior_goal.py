@@ -273,8 +273,8 @@ try:
     in_run = [p for _, kind, p in mcapio.read(scene_run.runlog.dir, keep_raw=True) if kind == "event" and p.get("kind") == "map"]
     check("... and the Observatory run's map event says scene too", len(in_run) == 1 and in_run[0]["raw"]["mode"] == "scene" and in_run[0]["raw"]["source"] == "scene", in_run)
     hello = srv.call("hello", {})
-    check("hello (contract 1.16) says what the NXT's plugin set senses: no drops (its ultrasonic reports none)",
-          hello["contract"] == "1.16" and hello["senses"] == {"drops": False}, hello)
+    check("hello (contract 1.18) says what the NXT's plugin set senses: no drops (its ultrasonic reports none)",
+          hello["contract"] == "1.18" and hello["senses"] == {"drops": False}, hello)
 
     # ---- a goal with no map is as before: the free box, straight ahead ---------------------------------------------------------------------
     answer, rows, first_move, seen, _ = run_goal(goal())
@@ -327,6 +327,11 @@ try:
     check("a robot whose first state comes a second after a start-pose goal with no map starts is still placed and planned for, not refused 'no pose on the map yet'",
           seen and plans and math.dist(plans[0]["pose"][:2], (0.0, 0.0)) < 0.03 and not [r for r in rows if r.get("status") == "refused"],
           (seen, plans[:1], [r for r in rows if r.get("status") == "refused"][:1]))
+    # and for a goal with neither a map nor a start pose: the robot counts from where it is, which wants its odometry too (1 goal of 88 on MuJoCo, 2026-12-31)
+    stub.state_delay_s = 0.5
+    answer, rows, first_move, seen, _ = run_goal(goal(start=None, map=None))
+    check("a robot whose first state comes half a second after a goal with no map and no start pose starts drives it, not refused 'no pose on the map yet'",
+          seen and [r for r in rows if r.get("event") == "plan"] and not [r for r in rows if r.get("status") == "refused"], (seen, answer, [r for r in rows if r.get("status") == "refused"][:1]))
     stub.state_delay_s = 30.0
     navserver.STATE_WAIT_S = 0.5
     stub.calls.clear()
@@ -337,6 +342,9 @@ try:
     err = srv.call("goal.start", goal(map=None)).get("error", {})
     check("... and a start-pose goal with no map on such a robot: the same, not a goal that runs to its refusal",
           err.get("code") == "start_failed" and "state" in err.get("message", "") and "gate.release" in stub.calls, (err, stub.calls))
+    stub.calls.clear()
+    err = srv.call("goal.start", goal(start=None, map=None)).get("error", {})
+    check("... and a goal with neither: the same", err.get("code") == "start_failed" and "state" in err.get("message", "") and "gate.release" in stub.calls, (err, stub.calls))
     stub.state_delay_s = 0.0
 
     # ---- refused before the robot is leased, with a reason --------------------------------------------------------------------------------

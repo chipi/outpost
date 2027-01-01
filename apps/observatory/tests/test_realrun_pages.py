@@ -12,7 +12,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from helpers import Checks, boot, catalog, get, serve
+from helpers import Checks, boot, catalog, get, make_run, scene, serve, tick
 from observatory.shots import launch
 
 # the clearance checked against geometry with no Observatory code in it (STABILIZE's own point-to-box, its overhead rule)
@@ -24,6 +24,7 @@ DIST_TOL_M = 0.0015            # the route rounds to 0.1 mm; the scene file's bo
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "realruns" / "data"
 RUNS = ["duck/ch24-s2/run-20261202-150710", "duck/ch3-s2/run-20261202-162935"]
 TOUCH = "duck/ch31-s304-probe-4d212a/run-20261204-172459"
+OWN = "duck/empty-floor/own-map"
 PINS = "window.miniview.internals.adapter.found()"
 # the route gives the places to the millimetre (5e-4 m per component at most); turned back through the epoch's rotation that is at most
 # sqrt(2) * 5e-4 per component of the map frame's belief
@@ -39,6 +40,9 @@ def close(a, b, tol):
 with tempfile.TemporaryDirectory() as tmp:
     data = Path(tmp) / "data"
     shutil.copytree(FIXTURES, data)
+    (data / "scenes" / "empty-floor").mkdir(parents=True, exist_ok=True)
+    (data / "scenes" / "empty-floor" / "scene.json").write_text(json.dumps(scene()))
+    make_run(data, OWN, [tick(0.1 * k, 0.1 * k, truth=None) for k in range(5)] + [(0.5, "end", {"verdict": "ended"})])
     cat = catalog(data)
     cat.scan()
     httpd, base = serve(cat, follow=False)
@@ -170,6 +174,20 @@ with tempfile.TemporaryDirectory() as tmp:
                   mn["t"] == route["t"][k] and mn["value"] == route["clearance_m"][k] and mn["obstacle"] == route["obstacles"][route["obstacle"][k]], (mn, k))
             check(f"... {name}: no console error", not logs, logs[:3])
             pg.context.close()
+
+        # ---- a run that says nothing of where its map lies in the home: a real robot's, or one that draws its own map (2027-01-01: the page did not open it) ----
+        pg = b.new_context(viewport={"width": 1440, "height": 900}).new_page()
+        logs = []
+        pg.on("pageerror", lambda e: logs.append(str(e)))
+        boot(pg, f"{base}/web/three/#scene=empty-floor&run={OWN}&view=top", "window.miniview !== undefined", 30000)
+        try:
+            pg.wait_for_function("window.miniview.state().run !== null", timeout=30000)
+        except Exception:
+            pass
+        drawn = pg.evaluate("(() => { const M = window.miniview.internals.M; return M.fr ? M.bw.map((p) => [p[0], p[1]]) : null; })()")
+        check("must fail: a run with no true position opens, its places drawn as the robot has them", drawn is not None and close(drawn[-1], [0.4, 0.0], 1e-6), drawn and drawn[-1])
+        check("... no page error", not logs, logs[:3])
+        pg.context.close()
         b.close()
     httpd.shutdown()
 

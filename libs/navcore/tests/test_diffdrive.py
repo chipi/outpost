@@ -129,4 +129,29 @@ except LookupError as exc:
     check("a profile with no locomotion.pivot.tight_spot_m is refused, naming the path and the robot",
           "locomotion.pivot.tight_spot_m" in str(exc) and "nxt-shooterbot" in str(exc), exc)
 
+# ---- how fast it turns is its own choice, under what it could --------------------------------------------------------------------
+calm = copy.deepcopy(EV3.data)
+calm["locomotion"]["turning_rad_s"] = 0.8
+c, e = DiffDrive(Profile(calm)), DiffDrive(EV3)
+
+
+def turn_of(d, err, spin):
+    st = FollowState()
+    st.turning, st.turn_started = spin, 0.0 if spin else None
+    return d.drive(err, 0.0, 1.0, st, False, True, False)
+
+
+check("a turning speed holds on the spot, standing and while driving", c.yaw_max_rad_s == c.stand_turn_rate(0.0) == 0.8 and abs(turn_of(c, 3.0, True).vyaw) == 0.8
+      and abs(turn_of(c, -0.9, False).vyaw) == 0.8, (c.yaw_max_rad_s, turn_of(c, 3.0, True), turn_of(c, -0.9, False)))
+was, now = turn_of(e, 0.9, False), turn_of(c, 0.9, False)
+check("... a bend it would have turned faster for is driven slower, no wider, down to the slowest speed", now.vx < was.vx and (now.vx == c.slowest_mps or abs(now.vx / now.vyaw - was.vx / was.vyaw) < 1e-9),
+      (was, now))
+check("... a small correction is driven at full speed", turn_of(c, 0.1, False).vx == c.cruise_mps, turn_of(c, 0.1, False))
+calm["locomotion"]["drive_mps"] = 0.25
+check("a driving speed holds", turn_of(DiffDrive(Profile(calm)), 0.0, False).vx == 0.25, turn_of(DiffDrive(Profile(calm)), 0.0, False))
+calm["locomotion"]["drive_mps"] = 9.0
+check("... and is never above what the robot can", DiffDrive(Profile(calm)).cruise_mps == e.cruise_mps)
+calm["locomotion"]["turning_rad_s"] = 9.0
+check("... and it is never above what the robot can", DiffDrive(Profile(calm)).yaw_max_rad_s == e.yaw_max_rad_s)
+
 finish("DIFFDRIVE")

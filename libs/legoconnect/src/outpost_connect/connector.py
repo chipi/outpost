@@ -233,7 +233,8 @@ class _Client(socketserver.StreamRequestHandler):
             name = params.get("client")
             if isinstance(name, str) and name.strip():
                 self._name = name.strip()
-            return {"name": NAME, "version": "0.1.0", "protocol": PROTOCOL}
+            s = self.server.settings            # what it corrects its gyro by now: a calibration measures on top of it (navcore.turncal)
+            return {"name": NAME, "version": "0.1.0", "protocol": PROTOCOL, **({"gyro_cw_short": s.gyro_cw_short} if s.gyro else {})}
         if method == "robot.move":
             left, right = to_tracks(self.server.settings, params.get("vx", 0.0), params.get("vyaw", 0.0))
             self.gate("robot.move", {"left": left, "right": right})

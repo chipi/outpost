@@ -482,7 +482,7 @@
     "hello",
     {
      "camera": false,
-     "contract": "1.16",
+     "contract": "1.18",
      "kinds": [
       "point",
       "explore"

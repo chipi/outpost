@@ -21,6 +21,7 @@ from runfile.profile import merge_variant
 from . import profiles
 from .errors import ApiError, conflict, invalid, not_found
 
+CW_SHORT = "localisation.odometry.gyro_cw_short"
 PHASES = ("running", "needs_tape", "measured", "kept", "refused", "cancelled", "interrupted", "failed")
 
 
@@ -39,6 +40,7 @@ class Procedure:
     sets: str           # the profile path under the running variant that a kept value goes to
     bounds: tuple       # a value outside is not plausible: the robot was probably blocked or the tape misread; it is not kept
     steps: tuple
+    by_itself: bool = False      # the robot's own sensors are its reference: no tape is asked for, and the truth, where there is one, is only shown (`check`)
 
 
 def _odometry_scale(measured: dict, reference_m: float) -> float | None:
@@ -60,8 +62,37 @@ PROCEDURES = {p.id: p for p in (
                                    "measure from where it started to where it stands with a tape, and enter it."),
          Step("keep", "operator", "Compare the measured value with the current one. Keep it as the next settings version (it applies from "
                                   "the next goal), or discard it."))),
+    Procedure(
+        "turn_scale", "Turning",
+        "How much of a right turn the robot's gyro leaves out. The robot faces a flat wall, turns on the spot by its own count and looks at the wall again: "
+        "what the wall says it turned, against what it counted. A map drawn while driving bends by what is left out.",
+        CW_SHORT, (0.0, 0.2),
+        (Step("place", "operator", "Put the robot 1 to 2 m from a flat, empty wall at least 2 m wide, facing it, with nothing within half a metre of it. It turns "
+                                   "without looking for anything near."),
+         Step("turn", "robot", "The robot stands and looks at the wall, then turns right 1, 3 and 10 times and looks again after each. Then the same to the left. STOP ends it."),
+         Step("measure", "robot", "It compares what it counted with what the wall shows. In the simulator the true turn is shown beside it, as a check only."),
+         Step("keep", "operator", "Compare the measured value with the current one. Keep it as the next settings version, or discard it.")), by_itself=True),
 )}
-RULES = {"odometry_scale": _odometry_scale}
+
+
+TURN_ERROR = 0.0015       # what the method itself may be off by (docs/wip/TURN-CALIBRATION.md): a share this little under 0 is a gyro that leaves nothing out
+
+
+def _turn_scale(measured: dict) -> float | None:
+    """The share of a right turn the gyro leaves out. The connector put back `cw_short` of it already while the robot turned, so what the wall found comes on top of that one, which
+    is the connector's own and not the profile's: a value kept since is not in it until the robot starts again."""
+    ratio = (measured.get("right") or {}).get("ratio")
+    return 1.0 - (1.0 - measured["cw_short"]) / ratio if ratio else None
+
+
+def _value(proc: Procedure, measured: dict | None, ref: dict | None) -> float | None:
+    if measured is None:
+        return None
+    if proc.by_itself:
+        raw = _turn_scale(measured)
+        return None if raw is None else 0.0 if -TURN_ERROR <= raw < 0 else round(raw, 4)
+    raw = _odometry_scale(measured, ref["distance_m"]) if ref else None
+    return None if raw is None else round(raw, 3)
 _locks: dict = {}
 _locks_guard = threading.Lock()     # held only to find a robot's lock, never across a call
 
@@ -107,6 +138,10 @@ def _writes(odo: dict, speed: float, value: float) -> list:
     return out
 
 
+def _changes(proc: Procedure, odo: dict, params: dict, value: float) -> list:
+    return [(CW_SHORT, odo.get("gyro_cw_short"), value)] if proc.by_itself else _writes(odo, params["speed_mps"], value)
+
+
 def _poll(rt, run: dict) -> None:
     if run["nav"].get("state") not in CALIBRATION_ENDS:
         run["nav"] = _ask(rt, "calibration_status")
@@ -122,7 +157,7 @@ def _phase(run: dict) -> str:
         return "running"
     if state != "done":
         return state
-    return "measured" if _reference(run) else "needs_tape"
+    return "measured" if PROCEDURES[run["procedure"]].by_itself or _reference(run) else "needs_tape"
 
 
 def _reference(run: dict) -> dict | None:
@@ -138,19 +173,18 @@ def _run_view(rt, run: dict | None) -> dict | None:
     _poll(rt, run)
     proc, nav, phase = PROCEDURES[run["procedure"]], run["nav"], _phase(run)
     ref, measured = _reference(run), nav.get("measured")
-    raw = RULES[proc.id](measured, ref["distance_m"]) if measured and ref else None
-    value = None if raw is None else round(raw, 3)
+    value = _value(proc, measured, ref)
     get = _path(rt)
     current = get(proc.sets)
     plausible = None if value is None else proc.bounds[0] <= value <= proc.bounds[1]
     writes = run["kept"]["writes"] if run["kept"] else \
-        [{"path": p, "from": a, "to": b} for p, a, b in _writes(get("localisation.odometry") or {}, run["params"]["speed_mps"], value)] \
+        [{"path": p, "from": a, "to": b} for p, a, b in _changes(proc, get("localisation.odometry") or {}, run["params"], value)] \
         if value is not None else []
     status = {"running": ("done", "now", "todo", "todo"), "needs_tape": ("done", "done", "now", "todo"), "measured": ("done", "done", "done", "now"),
               "kept": ("done", "done", "done", "done")}.get(phase)
     steps = [{"id": s.id, "who": s.who, "text": s.text, "status": status[i] if status else "todo"} for i, s in enumerate(proc.steps)]
     return {"n": run["n"], "procedure": proc.id, "phase": phase, "state": nav.get("state"), "step": nav.get("step"), "reason": nav.get("reason"),
-            "params": run["params"], "measured": measured, "reference": ref, "value": value, "current": current, "bounds": list(proc.bounds),
+            "params": run["params"], "measured": measured, "reference": ref, "check": nav.get("check"), "value": value, "current": current, "bounds": list(proc.bounds),
             "plausible": plausible, "writes": writes, "kept": run["kept"], "steps": steps}
 
 
@@ -170,6 +204,8 @@ def view(rt) -> dict:
         procs = []
         for p in PROCEDURES.values():
             d = driven.get(p.id)
+            if p.by_itself and d is None:
+                continue            # it is for a robot with the sensors it needs: no other is told that it lacks it
             procs.append({"id": p.id, "title": p.title, "what": p.what, "sets": p.sets, "current": get(p.sets), "bounds": list(p.bounds),
                           "steps": [{"id": s.id, "who": s.who, "text": s.text} for s in p.steps], "available": d is not None,
                           "why_not": None if d is not None else why or f"this navigator lists no {p.id} procedure",
@@ -211,6 +247,22 @@ def start(rt, body) -> dict:
         return _run_view(rt, rt.calibration)
 
 
+def _scale_line(v: dict, day: str, current) -> str:
+    ref, p = v["reference"], v["params"]
+    by = "the simulator's truth, read by the runner" if ref["by"] == "truth" else "the operator's tape"
+    return (f"{day}, Mission Control's calibration procedure odometry_scale (run {v['n']}, replacing version {current or 'the robot file'}): "
+            f"the robot walked straight at {p['speed_mps']:g} m/s for {p['seconds']:g} s; the odometry read {v['measured']['odom_m']:g} m, "
+            f"{by} {ref['distance_m']:g} m; reference over odometry {v['value']:g}.")
+
+
+def _turn_line(v: dict, day: str, current) -> str:
+    m = v["measured"]
+    r, left = m["right"], m["left"]
+    return (f"{day}, Mission Control's calibration procedure turn_scale (run {v['n']}, replacing version {current or 'the robot file'}): facing a wall it saw with its own camera, the "
+            f"robot turned right {r['turns']} times at up to {m['yaw_rad_s']:g} rad/s in {r['seconds']:g} s; its odometry, correcting by {m['cw_short']:g}, counted {r['odom_deg']:g} degrees and "
+            f"the wall showed {r['wall_deg']:g}, so gyro_cw_short is {v['value']:g}. To the left it counted {left['odom_deg']:g} and the wall showed {left['wall_deg']:g}.")
+
+
 def _current(rt) -> dict:
     run = rt.calibration
     if run is None:
@@ -236,6 +288,8 @@ def reference(rt, body) -> dict:
         _poll(rt, run)
         if run["nav"].get("state") != "done":
             raise conflict("not_done", "the robot has not finished walking")
+        if PROCEDURES[run["procedure"]].by_itself:
+            raise conflict("measures_by_itself", "the robot measured this by what it saw: a tape is not asked for")
         if run["nav"].get("reference"):
             raise conflict("reference_by_truth", "the runner measured this walk by the truth: a tape is not asked for")
         if run["kept"]:
@@ -274,7 +328,7 @@ def keep(rt, body=None) -> dict:
         variant = rt.cfg.variant
         odo = (merge_variant(raw, variant).get("localisation") or {}).get("odometry") or {}
         block = raw.setdefault("variants", {}).setdefault(variant, {}).setdefault("localisation", {}).setdefault("odometry", {})
-        old_note, writes = block.get("measured"), _writes(odo, run["params"]["speed_mps"], v["value"])
+        old_note, writes = block.get("measured"), _changes(proc, odo, run["params"], v["value"])
         kind = "real-measured" if variant == "real" else "sim-measured"       # the `measured` line below is its record (RFC-0044 decision 4)
         for path, _, to in writes:
             leaf = path.removeprefix("localisation.odometry.")
@@ -286,16 +340,14 @@ def keep(rt, body=None) -> dict:
             else:
                 block[leaf] = to
             block.setdefault("provenance", {})[leaf] = kind
-        ref, p = v["reference"], run["params"]
-        by = "the simulator's truth, read by the runner" if ref["by"] == "truth" else "the operator's tape"
         day = time.strftime("%Y-%m-%d", time.gmtime(rt.wall()))
-        line = (f"{day}, Mission Control's calibration procedure odometry_scale (run {v['n']}, replacing version {current or 'the robot file'}): "
-                f"the robot walked straight at {p['speed_mps']:g} m/s for {p['seconds']:g} s; the odometry read {v['measured']['odom_m']:g} m, "
-                f"{by} {ref['distance_m']:g} m; reference over odometry {v['value']:g}.")
+        line = _turn_line(v, day, current) if proc.by_itself else _scale_line(v, day, current)
         block["measured"] = f"{line} Before this: {old_note}" if old_note else line
         block.setdefault("why", "the navigator scales the robot's odometry, mapd's poses and its grid by this factor so the map and the belief "
-                                "are in true metres; measured by the calibration procedure named in `measured`")
+                                "are in true metres; measured by the calibration procedure named in `measured`" if not proc.by_itself else
+                                "a turn the gyro leaves out bends the map drawn while driving; measured by the calibration procedure named in `measured`")
         saved = profiles.save(rt, raw)
-        run["kept"] = {"version": saved["version"], "applies": saved["applies"],
+        applies = "when the robot is next started" if proc.by_itself else saved["applies"]
+        run["kept"] = {"version": saved["version"], "applies": applies,
                        "writes": [{"path": p, "from": a, "to": b} for p, a, b in writes]}
         return _run_view(rt, run)

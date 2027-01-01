@@ -31,6 +31,7 @@ import array
 import base64
 import itertools
 import json
+import math
 import signal
 import socket
 import socketserver
@@ -50,6 +51,9 @@ from runfile.navcontract import CAMERA_CONTRACT
 METHODS = ["camera.image"]
 MM_MAX = 65535
 VIEW_CONTRACT = 1
+LOW_WITHIN_M = 1.8           # chosen: how far ahead the view looks for what lies lower than the band (depthslice.low); the navigator's short memory of near things is within this
+LEVEL_KEPT_S = 5.0          # chosen: how long the tilt read from one picture stands in for a picture that shows too little floor: a body at rest or cruising leans the same, and braking is 0.5 degrees of it
+NO_LEVEL_M = 1.0            # with no tilt to go by, missing floor is told of up to here only: a degree and a quarter moves it by 0.15 m there, by 0.5 m at 1.8 m
 MIN_INTERVAL_S = 0.2        # chosen: at most 5 frames a second from this face; the profile has no rate for the camera (RFC-0039 R4: the render is at the call and nothing reads a rate)
 
 
@@ -203,33 +207,75 @@ class ImageServer:
         self.stop()
 
 
+class _Unclipped:
+    """The depth in millimetres with only the far limit applied, read where asked and not converted whole: a surface nearer than `range_min_m` is a return here, so a thing too near to be measured is never
+    read as a free ray (depthslice.free reads about a twentieth of the picture)."""
+
+    def __init__(self, metres: bytes, far_m: float):
+        self._d, self._far = array.array("f"), far_m
+        self._d.frombytes(metres)
+        if sys.byteorder == "big":
+            self._d.byteswap()
+
+    def __getitem__(self, i: int) -> int:
+        v = self._d[i]
+        return min(MM_MAX, int(v * 1000.0 + 0.5)) if 0.0 < v <= self._far else 0
+
+
 class ViewServer(ImageServer):
     """`range.view` on a socket of its own, the navigator's (map_fix@1): the same render as a planar view of distances (runfile.depthslice) and never a picture, so the navigator never
-    needs the image socket, which the perception process and the simulated camera's reader hold (RFC-0053 Q15). `{status: "answer", captured_at_ns, points: [[x, y], ...]}` in the robot's frame, metres, or `{status: "unavailable", reason}`. It takes its turn at the
+    needs the image socket, which the perception process and the simulated camera's reader hold (RFC-0053 Q15). `{status: "answer", captured_at_ns, points: [[x, y], ...]}` in the robot's frame, metres, or `{status: "unavailable", reason}`.
+    Asked with `{map: true}` it says beside `points` what a robot that draws its own map needs (RFC-0069), which costs time no other robot pays: `free` (end points of the columns whose ray met nothing up to the profile's `range_m`), `low` and `low_clear` (depthslice.low: what lies lower than the band within LOW_WITHIN_M,
+    and how far the floor was seen clear in the other columns), `floor` and `floor_missing` (where it saw the floor, and where it saw something lower through it),
+    both read with the camera's tilt as the picture's own floor shows it: `level` {from: "picture", "kept" (a picture of the last seconds) or "mount", pitch_deg, roll_deg},
+    `origin` [x, y, z] (the mount), `sensor` (its id), `sigma_m` (the profile's `noise.range_sd_m`, when it names one) and `field` {fov_rad, near_m, far_m}; `free` and `field` only when the profile names `range_m`. It takes its turn at the
     gate with the image face it stands beside: the spacing is the gate's, whoever asks."""
 
     def __init__(self, path: Path, beside: ImageServer):
         super().__init__(path, beside._render, beside.sensor, beside.block, beside._gap, beside._clock, beside._sleep)
         self._beside = beside
+        self._level = None                      # (when, the mount levelled by the last picture that showed enough floor)
 
     def call(self, method: str, p: dict):
         if method == "hello":
             return {"name": "sim-range-view", "version": 1, "contract": VIEW_CONTRACT, "methods": ["range.view"]}
         if method == "range.view":
-            return self.view()
+            return self.view(for_map=p.get("map") is True)
         raise jsonrpc.UnknownMethod(method)
 
-    def view(self) -> dict:
+    def view(self, for_map: bool = False) -> dict:
         if self.block is None:
             return {"status": "unavailable", "reason": "no_camera"}
         try:
             r = self._beside.rendered()
             raw = depth_mm(base64.b64decode(r["depth"]), float(self.block.get("range_min_m", 0.0)), float(self.block.get("range_m", float("inf"))))
             values = struct.unpack(f"<{r['width'] * r['height']}H", raw)
-            return {"status": "answer", "captured_at_ns": int(r["wall_ns"]),
-                    "points": depthslice.points(values, r["width"], r["height"], self.k, self.block["mount"])}
+            out = {"status": "answer", "captured_at_ns": int(r["wall_ns"]), "points": depthslice.points(values, r["width"], r["height"], self.k, self.block["mount"])}
+            return {**out, **self._for_a_map(r, values)} if for_map else out
         except (LookupError, OSError, RuntimeError, ValueError, TypeError, struct.error):
             return {"status": "unavailable", "reason": "render_failed"}
+
+    def _for_a_map(self, r: dict, values) -> dict:
+        w, h, mount, far, sd = r["width"], r["height"], self.block["mount"], self.block.get("range_m"), (self.block.get("noise") or {}).get("range_sd_m")
+        now, (level, why), said = self._clock(), depthslice.level(values, w, h, self.k, mount, LOW_WITHIN_M), "picture"
+        if level is not None:
+            self._level = (now, level)
+        elif self._level is not None and now - self._level[0] <= LEVEL_KEPT_S:
+            level, said = self._level[1], "kept"
+        else:
+            level, said = mount, "mount"
+        low, clear = depthslice.low(values, w, h, self.k, level, LOW_WITHIN_M)
+        floor, missing = depthslice.ground(values, w, h, self.k, level, LOW_WITHIN_M)
+        if said == "mount":
+            missing = [p for p in missing if math.hypot(p[0] - mount["x_m"], p[1] - mount["y_m"]) <= NO_LEVEL_M]
+        out = {"low": low, "low_clear": clear, "floor": floor, "floor_missing": missing, "origin": [mount["x_m"], mount["y_m"], mount["z_m"]], "sensor": self.sensor,
+               "level": {"from": said, "pitch_deg": round(level.get("pitch_deg", 0.0), 2), "roll_deg": round(level.get("roll_deg", 0.0), 2), **({"why": why} if why else {})}}
+        if far is not None:             # `free` is still read with the mount, as `points` are: the mapper's picture is changed in a step of its own, with its own before and after
+            out["free"] = depthslice.free(_Unclipped(base64.b64decode(r["depth"]), float(far)), w, h, self.k, mount, float(far))
+            out["field"] = {"fov_rad": math.radians(self.k["hfov_deg"]), "near_m": float(self.block.get("range_min_m", 0.0)), "far_m": float(far)}
+        if isinstance(sd, (int, float)) and not isinstance(sd, bool) and sd > 0:
+            out["sigma_m"] = float(sd)
+        return out
 
 
 def main() -> None:

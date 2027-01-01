@@ -61,6 +61,7 @@ from navcore.client import LeaseLost, Rpc
 from navcore.clock import current, thread, time
 from navcore.decision import decision
 from navcore.explorer import Explorer
+from navcore.home_explorer import HomeExplorer
 from navcore.frames import compose, move_grid
 from navcore.grid import LETHAL_COST, EmptyMap, clearance, plan
 from navcore.guardrails import ROBOT_SIDE, Guard, RobotSide
@@ -95,7 +96,7 @@ def bad_start_pose(spec: dict) -> str | None:
 
 
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
-STATE_WAIT_S = 10.0         # how long a goal that places the robot (a prior map, a start pose) waits for the robot's first state (`_first_state`)
+STATE_WAIT_S = 10.0         # how long a goal that places the robot (a prior map, a start pose), or that counts from its odometry alone, waits for the robot's first state (`_first_state`)
 
 
 def map_refusal(spec: dict) -> tuple:
@@ -278,6 +279,8 @@ class GoalRun:
             self._plan_on_prior_map()
             self.placed = self._place()
             self._prepare()
+            if getattr(self.nav.localisation, "source", "") is None:        # it says no map service gives the first place: the odometry alone does
+                self._first_state(taken=True)
         except BaseException:
             self.nav.close()
             if self.perception is not None:
@@ -315,14 +318,14 @@ class GoalRun:
         m = self.spec["map"]
         self.nav.map_source = PriorMap(self.prior_file, m["anchor"], float(self.nav.profile.get(CELL)), sha256=m["sha256"], source=m["source"])
 
-    def _first_state(self) -> None:
+    def _first_state(self, taken: bool = False) -> None:
         """The placement is the operator's word about where the robot is now, which wants its odometry now: the navigator was just made and
         its state stream may not have given a first state (a connector slow to see the robot: MuJoCo's, 3 runs in 9; the real stand-in brick
         of test_real_core_path, 2026-12-23), and a goal that started before it was refused for having no pose."""
         end = time.monotonic() + STATE_WAIT_S
-        while self.nav.state.latest is None:
+        while self.nav.state.latest is None or taken and not self.nav._states:        # `taken`: into the belief too, which is a moment after the stream keeps it
             if time.monotonic() > end:
-                raise RuntimeError(f"the robot has sent no state in {STATE_WAIT_S:g} s: it cannot be placed on the map without its odometry")
+                raise RuntimeError(f"the robot has sent no state in {STATE_WAIT_S:g} s: where it is cannot be said without its odometry")
             time.sleep(0.02)
 
     def _place(self) -> dict | None:
@@ -572,7 +575,7 @@ class GoalRun:
         return state, reason, result
 
     def _explorer(self) -> Explorer:
-        self.explorer = Explorer(self.nav, self.out)
+        self.explorer = (HomeExplorer if getattr(self.nav.localisation, "draws_own", False) else Explorer)(self.nav, self.out)
         return self.explorer
 
     def _ended_by(self, ex: Explorer) -> str | None:
@@ -581,6 +584,8 @@ class GoalRun:
             return "no_frontier_left"
         if "trapped" in kinds:
             return "trapped"
+        if "lost_place" in kinds:
+            return "lost_place"
         return "budget"
 
     def _coverage(self, ex: Explorer, ended_by: str) -> dict:
@@ -648,6 +653,8 @@ class GoalRun:
         ended = self._ended_by(ex)
         if ended == "trapped":
             return "failed", "the robot was trapped", None
+        if ended == "lost_place":
+            return "failed", next(e["why"] for e in ex.events if e.get("event") == "lost_place"), self._coverage(ex, ended)
         return "done", None, self._coverage(ex, ended)
 
     def _do_inventory(self) -> tuple:

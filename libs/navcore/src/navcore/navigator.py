@@ -35,6 +35,7 @@ from navcore.grid import FREE_COST, LETHAL_COST, CostGrid, EmptyMap, clearance, 
 from navcore.interfaces import RULES, RunWriter
 from navcore.mapsource import LiveMap, free_box_of
 from navcore.memory import LOW_CELL_M, LOW_FRAMES      # noqa: F401 - the old name's users read them from the navigator's module
+from navcore.minder import Minder
 from navcore.plugins import perception_sensor
 from navcore.side_drops import SuspectMemory, continuation, continues, edge_from_glance, in_the_way, look_targets
 from navcore.stuck import StopsInPlace, StuckWatch
@@ -159,6 +160,24 @@ def streams(sockets: dict) -> tuple:
     return tuple(s for s in STREAMS if s != "depth" or sockets.get("depth"))
 
 
+def no_floor(nav) -> list:
+    """Where a robot that draws its own map saw no floor (navcore.ground); [] for every other."""
+    own = getattr(nav, "_own", None)        # (a test takes one method alone, for a memory that is no navigator)
+    return own.no_floor() if own is not None else []
+
+
+def not_seen(nav) -> list:
+    """The unseen floor a robot that draws its own map came up to; none for any other robot."""
+    own = getattr(nav, "_own", None)
+    return own.not_seen() if own is not None else []
+
+
+def off_unseen(nav, grid: CostGrid) -> CostGrid:
+    """The grid with the unseen floor closed to the robot's body; for a robot that draws no map the grid itself."""
+    at = not_seen(nav)
+    return grid.covering(at).with_blocked(at, nav.fp.radius_m, nav.fp.radius_m) if at else grid
+
+
 class Navigator:
     kit = None               # what is a robot's own (navcore.interfaces.RobotKit), set by the class a robot builds: its plugin loader, joints, recovery
                              # numbers, the calibration event's extra keys; read at each use
@@ -171,6 +190,7 @@ class Navigator:
     frames_on = True         # (class defaults: a test builds a navigator without __init__)
     fault_grid = False
     on_move = None
+    _own = None               # what a robot that draws its own map minds as it drives (minder.Minder): the short memory of the camera's view, the stands, being lost; None for every other
     _view_rpc = None          # where views of distances are asked for, for a localisation that takes them (_watch_views)
     _parted_at = None
     _walking = False         # the last command asked for a forward walk (the head watch reads it on the state thread)
@@ -338,6 +358,7 @@ class Navigator:
         self.range = rs = self.plugins["range_sensing"]
         self.localisation = mp = self.plugins["localisation"]
         self.looking = self.plugins["looking"]
+        self._own = Minder(self) if getattr(mp, "draws_own", False) else None
         if self.map_source is None:
             # the planner plans on its map source only; the localisation places the robot. No prior map or site exists in the core yet
             # (RFC-0040 S1), so a localisation that draws a map is planned on (LiveMap) and one that does not gets the free box
@@ -431,7 +452,7 @@ class Navigator:
 
     def _watch_views(self, path) -> None:
         """The views of distances the localisation is put right by, asked for on a thread of their own; matched on the navigator's (`_put_right`)."""
-        if path is None or not hasattr(self.localisation, "sight"):
+        if path is None or not (self._own is not None or hasattr(self.localisation, "sight")):
             return
         self._view_rpc = Rpc(Path(path))
         thread("nav-view", self._ask_views, ()).start()
@@ -440,9 +461,11 @@ class Navigator:
         said = set()
         while not wait(self._closing, VIEW_S):
             try:
-                got = self._view_rpc.call("range.view")
+                got = self._view_rpc.call("range.view", *([{"map": True}] if self._own is not None else []))
                 why = got.get("reason") if got["status"] != "answer" else None
-                if why is None:
+                if why is None and self._own is not None:
+                    self._own.sight(got)
+                elif why is None:
                     self.localisation.sight(got["captured_at_ns"], [tuple(p) for p in got["points"]])
             except Exception as e:  # noqa: BLE001 - a view that does not come leaves the odometry: it must not stop the run, nor the asking
                 why = f"{type(e).__name__}: {e}"
@@ -451,13 +474,15 @@ class Navigator:
                 self.record(event="view_failed", why=why)
 
     def _put_right(self) -> None:
-        if self._view_rpc is not None:
+        if self._view_rpc is not None or self._own is not None:
             self.fix()
+        if self._own is not None:
+            self._own.take()
 
     def sync_memory(self) -> None:
         """The belief's frame moved (a fix taken after a jump, a landmarks' nudge): everything the navigator placed with the
-        belief moves with it (move_memory). Called from the navigator's own thread, before it uses the memory. Not on a known map:
-        there the belief is put right on the map, each thing was placed on it with the best pose of its moment, and moving them all
+        belief moves with it (move_memory). Called from the navigator's own thread, before it uses the memory. Not on a known map, nor on
+        one the robot draws itself: there the belief is put right on the map, each thing was placed on it with the best pose of its moment, and moving them all
         by every small correction only adds the corrections up."""
         if not self.frames_on:
             return
@@ -474,6 +499,9 @@ class Navigator:
             return move_xy(d, p)
         self.blocked = [mv(p) for p in self.blocked]
         self._seen = {(round(q[0] / LAYER_SPACING_M), round(q[1] / LAYER_SPACING_M)) for q in self.blocked}
+        if (own := getattr(self, "_own", None)) is not None:       # (a test takes this method alone, for a memory that is no navigator)
+            own.near.move(mv)
+            own.ground.move(d)
         self._low = memory.moved_low(self._low, mv)
         self.drops = [mv(p) for p in self.drops]
         self.edges = [mv(p) for p in self.edges]
@@ -776,13 +804,13 @@ class Navigator:
 
     def hazards(self) -> list:
         """The remembered drops: a cliff stop's points, measured edges, suspected cells."""
-        return self.drops + self.edges + self.suspects.points()
+        return self.drops + self.edges + self.suspects.points() + no_floor(self) + not_seen(self)
 
     def costs_here(self, pose: tuple) -> CostGrid:
         """The cost map as the leg's plan sees it round pose: mapd's grid (the belief's frame), the memory's obstacle points
         and the objects', the remembered drops and edges."""
         seen = self.blocked + self.semantic_points()
-        costs = self.grid().covering([pose[:2]] + seen + self.drops + self.edges).with_points(seen)
+        costs = off_unseen(self, self.grid().covering([pose[:2]] + seen + self.drops + self.edges).with_points(seen))
         return costs.with_blocked(self.drops, self.drop_lethal_m, self.drop_inflate_m).with_blocked(self.edges, self.edge_lethal_m, self.edge_inflate_m)
 
     def recover(self, attempt: int) -> dict:
@@ -798,7 +826,7 @@ class Navigator:
             ahead = (pose[0] + self.kit.recovery.CREEP_M * math.cos(pose[2]), pose[1] + self.kit.recovery.CREEP_M * math.sin(pose[2]))
             room_now, room_ahead = clearance(costs, pose[:2], 0.5), clearance(costs, ahead, 0.5)
         except EmptyMap:
-            room_now, room_ahead = self.kit.recovery.projected_room(pose, self.blocked, self.kit.recovery.CREEP_M)
+            room_now, room_ahead = self.kit.recovery.projected_room(pose, self.blocked + no_floor(self) + not_seen(self), self.kit.recovery.CREEP_M)
         nearest_mm = self.range.nearest_mm()
         kind = self.kit.recovery.choose(attempt, nearest_mm, front, haz, self.kit.recovery.creep_gains_room(room_now, room_ahead, self.pivot_obstacle_m),
                                self.kit.recovery.arc_room_ok(room_now, self.fp.radius_m), arc_clear_mm=self.arc_clear_mm)
@@ -1039,7 +1067,8 @@ class Navigator:
         return self.map_source.grid(self.frames_on, self.fix_fault, self.fault_grid, self._t0)
 
     def _map_stands(self) -> bool:
-        return getattr(self.localisation, "walls", None) is not None
+        """What is remembered stays where it was put: on a known map, and on one the robot draws itself."""
+        return getattr(self.localisation, "walls", None) is not None or bool(getattr(self.localisation, "draws_own", False))
 
     def _tell_map(self) -> None:
         """Once per navigator: what the run records of its map source (`map {mode, extent, ...}`), so a run planned on a free box is
@@ -1549,6 +1578,8 @@ class Navigator:
     def _keep_blocked(self, keep: list) -> int:
         gone = len(self.blocked) - len(keep)
         self.blocked = keep
+        if self._own is not None:
+            self._own.near.keep(keep)
         self._seen = {(round(b[0] / LAYER_SPACING_M), round(b[1] / LAYER_SPACING_M)) for b in keep}
         return gone
 
@@ -1583,6 +1614,9 @@ class Navigator:
         free = free.with_blocked(self.drops, self.drop_lethal_m, self.drop_inflate_m).with_blocked(self.edges, self.edge_lethal_m, self.edge_inflate_m)
         way = plan(free, pose[:2], goal)
         echoes = in_the_way([pose[:2], *way], self.blocked, self.ring_m) if way else []
+        if self._own is not None:       # what the camera saw is no echo from off the axis: it goes when the camera looks again and it is not there
+            sure = set(self._own.near.points())
+            echoes = [e for e in echoes if e not in sure]
         doubted = []
         for place, had in self._doubted:
             for d in self._moves[had:]:
@@ -1723,6 +1757,8 @@ class Navigator:
         start = time.monotonic()
         if "sweep-guard" in self.nav_fixes and getattr(self.fp, "reach_m", None) is None:
             return {"status": "refused", "why": "--nav-fix sweep-guard needs footprint.reach_m in the profile (the walking reach it sweeps)"}
+        if self._own is not None and (ended := self._own.mind()) is not None:
+            return ended
         if self.localisation.pose() is None and not self.fix():
             self.survey()
         if self.localisation.pose() is None:
@@ -1748,6 +1784,13 @@ class Navigator:
                 self.record(event=end, why=self.abort, decision=decision(end, self.abort))
                 return {"status": end, "why": self.abort}
             self._put_right()
+            if self._own is not None:
+                minded_at = time.monotonic()
+                if (ended := self._own.mind()) is not None:
+                    return ended
+                if self._own.plan_again():
+                    path = None
+                progress.pause(time.monotonic() - minded_at)      # a stand or a look round is not time without progress; it does count against `timeout_s`, the limit the goal was given
             if len(self._moves) > moves_seen:
                 # the memory moved with the belief's frame: the goal, a place in the world, and the path to it move too
                 for d in self._moves[moves_seen:]:
@@ -1774,7 +1817,7 @@ class Navigator:
                     continue
                 guard_extra = self.semantic_points()
                 seen = self.blocked + guard_extra     # the depth sensor's points and the objects' (RFC-0016)
-                grid = grid.covering([pose[:2], goal] + seen + self.drops + self.edges).with_points(seen)
+                grid = off_unseen(self, grid.covering([pose[:2], goal] + seen + self.drops + self.edges).with_points(seen))
                 grid = grid.with_blocked(self.drops, self.drop_lethal_m, self.drop_inflate_m)
                 grid = grid.with_blocked(self.edges, self.edge_lethal_m, self.edge_inflate_m)   # edges a glance measured
                 suspected = self.suspects.points()        # suspected drops: a smaller ring until a glance confirms them
@@ -1797,7 +1840,7 @@ class Navigator:
                     if ring == self.ring_m:
                         return own
                     g = CostGrid.from_map_grid(self._map_raw, explained_by=self.blocked, lethal_m=ring, inflate_m=self.fp.inflate_m)
-                    g = g.covering([pose[:2], goal] + seen + self.drops + self.edges).with_points(seen)
+                    g = off_unseen(self, g.covering([pose[:2], goal] + seen + self.drops + self.edges).with_points(seen))
                     g = g.with_blocked(self.drops, self.drop_lethal_m, self.drop_inflate_m)
                     g = g.with_blocked(self.edges, self.edge_lethal_m, self.edge_inflate_m)
                     return g.covering(suspected).with_blocked(suspected, self.edge_lethal_m, self.edge_inflate_m) if suspected else g
@@ -2208,11 +2251,12 @@ class Navigator:
     def semantic_points(self) -> list:
         """The semantic cost layer's points; none unless enable_objects(costs=True) or enable_perception: every grid the brain builds is
         then the one it built before objects existed."""
+        kept = list(self.keepout) + no_floor(self)      # no floor there, for a robot that draws its own map
         if self.semantic is None or not (self.object_costs or self.sighted_costs):
-            return list(self.keepout)
+            return kept
         seen = list(self.blocked)
         with self._sem_lock:
-            return list(self.keepout) + self.semantic.blocking_points(seen=seen, sighted=self.sighted_costs)     # only where the depth sensor has no points
+            return kept + self.semantic.blocking_points(seen=seen, sighted=self.sighted_costs)     # only where the depth sensor has no points
 
     def log_written(self) -> None:
         """Every row so far is in ticks.jsonl: at a goal's end, before its runner reads it. Never while driving."""

@@ -1,6 +1,6 @@
 # The navigator contract
 
-**Version 1.16.** What a navigator answers to its runner and to Mission Control: the duck's payload
+**Version 1.18.** What a navigator answers to its runner and to Mission Control: the duck's payload
 (`duck.payload`, the courses' navigator) and its navigator API (`duck.nav.server`, Mission
 Control's, behind `outpost-runner referee`) both keep it, and another robot's navigator can. The
 names are in
@@ -134,7 +134,7 @@ A side that reads `hello` refuses a navigator whose `contract` has another major
 own, saying both (`runfile.navcontract.check_hello`); a minor version adds and never changes.
 
 **The schema.** The params and the result of every method, payload and navigator API, are JSON
-Schema 2020-12 in `libs/runfile/src/runfile/schemas/navigator-api-1.16.json`: one document, a `$defs`
+Schema 2020-12 in `libs/runfile/src/runfile/schemas/navigator-api-1.18.json`: one document, a `$defs`
 entry `<method>.params` and `<method>.result` for each. It is written by `runfile.navschema` from the
 names in `runfile.navcontract`; after a change to either, `make navigator-schema` rewrites it (a new
 contract version renames it). `make test-libs` fails while the file differs from what the module
@@ -638,6 +638,64 @@ it every call is a render, as before. Only the simulated camera's reader sends i
 watching the camera takes next to no views from the navigator; the perception process does so for
 `runner.look` alone, never for a goal's ask.
 
+## 1.18: `map_mode: live`, a map the robot draws itself (RFC-0069 step 4)
+
+Additive, and the runner's: a navigator below 1.18 is never started with the new argument, because a
+profile that names no own-map localisation is not asked for the mode. 1.17 is another change's and
+is not in this tree.
+
+- **The calibration procedure `turn_scale`** and its `check`: optional, described under 1.3.
+- **`map_mode: "live"`** of `outpost-runner referee`'s `goal.start`: no map is given, and the robot
+  draws its own. `scene` and `prior` are a known map; none is as before. A robot is asked for `live`
+  only when its profile names an own-map localisation (`own_map@`): in `plugins.localisation_live`,
+  else in `plugins.localisation`. For any other robot the answer is today's `bad_map_mode`
+  ("map_mode is scene here, not 'live': ..."). A goal that also names a `map` is `bad_map_mode`.
+  Every goal kind may ask for it, and a real robot (a host with no truth) too.
+- **The profile** may name both localisations: `plugins.localisation` (the one used with a known
+  map, as before) and the optional `plugins.localisation_live` (the one used with `map_mode: live`;
+  it needs the first beside it). The navigator takes the one its launch asks for when it starts: a
+  goal that changes the choice is a restart of the navigator and of the mapping process, and is
+  refused `goal_running` while a goal runs. A goal with no `map_mode` is exactly what it was for
+  every robot.
+- **The navigator's launch argument `--map SOCKET`** (`navcore.generic`, `navcore.generic_payload`):
+  the mapping process's socket, the navigator's `map` link; with it the localisation is the live
+  one. A robot whose localisation for the run is `map_fix@` or `own_map@` is also given `--view
+  SOCKET`.
+- **The mapping process** (`apps/mapping`, `outpost-mapping serve`) is the referee's: started just
+  before the navigator and stopped just after it, restarted by a placement (the simulator's restart
+  begins a new map), and kept between goals that name no start pose. It is given the profile, the
+  robot's socket and the view socket, and only the environment names a navigator is given
+  (`runfile.childenv`); never the truth's address, the scene or the image socket. The referee counts
+  its connections to the truth as it counts the perception process's (ADR-0022): `runner.json`
+  `mapping_connections {checks, max}`, expected 0, and the official run's `map.mapping_connections`.
+  A process that cannot start refuses the goal `mapper_refused`, with its own last line as the
+  message, and the robot is left with a navigator as for a known map: a goal is never run on a map
+  it has no process for.
+- **The record**: the goal's answer, the official run's `map` and `runner.json` have `map {mode:
+  "live", start, localisation, mapper {program, version, contract, mapper {command, sha256}}}`
+  (`localisation`: `own_map@1`; `version`: the program's own `hello`; `mapper.command` and its
+  checksum: the mapper behind it).
+- **A `start_pose` is the simulator's, never the robot's.** A robot that draws its own map does
+  not know where in the home it stands, so the runner takes `start_pose` off a `live` goal before
+  it hands it to the navigator, and the answer has no `placed`. `map.start` in the record is where
+  a simulated robot stood when its map began, read by the referee: with it the map can be laid on
+  the home afterwards. It is null on a real robot.
+- **A real robot is placed by hand and a new map is never a side effect.** While a map is being
+  drawn on a host with no truth, a goal with a `start_pose`, a goal with no `map_mode: live` (which
+  would end the map) and a `runner.place` with a `start_pose` are refused `new_map_not_asked`.
+  `runner.place {new_map: true, start_pose?}` is the one act that begins a new map there: it
+  restarts the navigator and the process and answers `by_hand` with `new_map: true`. `new_map` is
+  true or false (`bad_place` otherwise), and `bad_place` when no map is being drawn. There is no way
+  yet to leave a map on a real robot but a restart of the referee.
+- **What the mapper was given** is kept in `mapping-in-<n>.jsonl` beside `mapping.log`, one file for
+  each start of the process, in the referee's `--out` and not in a run's folder: goals that go on with
+  the same map share one. About 220 kB a minute (6.7 MB for a tour of 30 minutes). A file that cannot
+  be written is said once in `mapping.log`, and the map goes on.
+- **`range.view`** (the view socket) asked with `{map: true}` adds to `points`: `free`, `low`,
+  `low_clear`, `floor`, `floor_missing`, `origin`, `sensor`, `sigma_m`, `level` and `field
+  {fov_rad, near_m, far_m}`; see "The launch argument `--view`". Asked without, it answers as
+  before.
+
 ## 1.16: `budget.usd` and `progress.spend`, what a goal may cost and what it did
 
 Additive, and the runner's alone: no navigator changes. `goal.start`'s `budget` may carry `usd`, the
@@ -669,9 +727,36 @@ profile, in the variant it runs, names the localisation `map_fix@1`, the runner 
 navigator with `--view <socket>`, the host's `<robot>-view.sock`. It answers one method,
 `range.view`: the depth picture as a flat view of distances in the robot's frame, `{status:
 "answer", captured_at_ns, points: [[x, y], ...]}`, or `{status: "unavailable", reason}` with
-`no_camera` or `render_failed`. It never gives a picture: the image socket is held by
+`no_camera` or `render_failed`.
+(1.18) Asked with `{map: true}`, by the mapping process and by a navigator that draws its own map,
+the answer also says what these need: `free`
+(end points of the columns whose ray met nothing up to the profile's `range_m`), `low` and
+`low_clear` (what lies lower than the band within 1.8 m, and how far the floor was seen clear in the
+other columns), `origin` [x, y, z], `sensor`, `sigma_m` (when the profile names `noise.range_sd_m`)
+and `field {fov_rad, near_m, far_m}`; `free` and `field` only when the profile names `range_m`.
+It never gives a picture: the image socket is held by
 the perception process and the simulated camera's reader, and never by the navigator (RFC-0053 Q15,
 amended 2026-12-30).
+
+`floor` and `floor_missing` say where, within the same 1.8 m, the camera saw the floor and where a
+ray went through the floor's height and met something 5 cm or more under it (a stairwell), each
+place once per 5 cm. A robot that draws its own map keeps away from a place that was missing in
+three views in a row by its whole ring, and stops before its body would come over floor its camera
+has not seen: it keeps its body off such a place, and no more, until the camera has seen it. Where
+it was put down, floor nearer than its camera measures is taken as given. A robot whose views say
+nothing of the floor (a lidar alone) is not held to this, and nothing here keeps it from a
+stairwell.
+
+`low`, `floor` and `floor_missing` are read with the camera's tilt as the floor in the picture shows
+it, at most 3 degrees from the profile's mount: a body leans on its wheels, and one degree moves a
+stairwell's edge 1.7 m ahead by 0.3 m. `level {from, pitch_deg, roll_deg}` says which tilt was used:
+the `picture`'s own, one `kept` from the last 5 seconds when the picture shows too little floor, or
+the profile's `mount`; then `floor_missing` holds only places within 1 m of the camera. `why` says
+what a picture without a tilt of its own lacked. A navigator records `view_level` when the source
+changes and when a fit was refused for leaning too far.
+
+In the LEGO robots' simulator a scene's `drop` hazard is a hole: the camera sees into it, and a
+robot whose middle comes over it falls. A challenge room (`kind: challenge`) keeps its flat floor.
 
 On a map it knows, the navigator asks for a view every 0.4 s and puts its position right on the
 map's walls with it. What it remembers (boxes, obstacles) stays where it was put. Without a map or
@@ -1003,6 +1088,17 @@ kept until the next start.
 `measured` is `{odom_m, speed_mps, seconds}`: how far robotd's own odometry, unscaled, says the
 robot went. `marks` are its two instants, `[{name: "start" | "end", wall_ns, odom}]`: the host's
 wall clock, the one a runner pairs its truth by.
+
+`turn_scale` (1.18, optional: a robot with a gyro whose navigator is given views of distances,
+`navcore.turncal`) takes `yaw_rad_s`. The robot faces a flat wall; it stands and fits the wall,
+turns on the spot by its own odometry, stands and fits it again: right 1, 3 and 10 turns, then
+left the same. Its `measured` is `{right, left, yaw_rad_s, cw_short}`; each way is `{turns,
+odom_deg, wall_deg, ratio, seconds}` of the last leg, `ratio` being turned by the wall over turned
+by the odometry, and `cw_short` is the share the robot's connector put back meanwhile (its `hello`
+says it as `gyro_cw_short`; one that does not is refused, `start_failed`). `marks` are each leg's
+`<way>-<turns>-start` and `-end`. It is its own reference: a runner with a truth adds `check`,
+`{by: "truth", turned_deg: {"<way>-<turns>": degrees, left positive}}`, and no `reference`. No
+value is worked out from `check`; a client that does not know it ignores it.
 
 **The reference** is added by the runner when a procedure is `done`: `reference` is `{by: "truth",
 distance_m, from, to}`, the truth's distance between the marks (it samples the truth from the

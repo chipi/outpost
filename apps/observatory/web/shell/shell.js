@@ -307,7 +307,7 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
   };
 
   // ---- epochs, belief in the world, the moment ---------------------------------------------------------
-  const epochAt = (t) => { const eps = (store.run || M.run).epochs; let e = eps[0]; for (const x of eps) if (x.from_t <= t) e = x; return e; };
+  const epochAt = (t) => { const eps = (store.run || M.run).epochs; let e = eps[0] || { from_t: 0, map_to_world: [0, 0, 0] }; for (const x of eps) if (x.from_t <= t) e = x; return e; };
   const toWorld = ([tx, ty, h], [x, y, yaw]) => { const c = Math.cos(h), s = Math.sin(h); return [tx + c * x - s * y, ty + s * x + c * y, yaw + h]; };
   const lastEvent = () => {
     if (!M.run) return null;
