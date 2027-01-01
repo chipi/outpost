@@ -66,6 +66,13 @@ pub struct Window {
     pub step_yaw: f64,
 }
 
+impl Window {
+    /// The place is in the window, to a cell. The blocks a wide search scores reach over its edge, and so does the refining of an answer: a place out there was not asked for.
+    fn reaches(&self, p: Pose2, cell: f64) -> bool {
+        (p.x - self.center.x).abs().max((p.y - self.center.y).abs()) <= self.half_xy + cell
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct MatchResult {
     pub pose: Pose2,
@@ -418,6 +425,9 @@ pub fn match_wide(
             cfg,
         );
         let m = summarize(field, &pts, fine_win, &grid, cfg);
+        if !win.reaches(m.pose, field.res) {
+            continue;
+        }
         let total = m.mean_ll * m.n_points as f64;
         best_fine = best_fine.max(total);
         refined.push((total, m));
@@ -444,7 +454,7 @@ pub fn match_wide(
             cfg,
         )
     };
-    let local = around(best.pose)?;
+    let local = around(best.pose).filter(|m| win.reaches(m.pose, field.res)).unwrap_or(best.clone());
     let distinct = |a: Pose2, b: Pose2| {
         a.dist(b) > WIDE_SEPARATION_M || wrap(a.yaw - b.yaw).abs() > WIDE_SEPARATION_RAD
     };
@@ -456,6 +466,7 @@ pub fn match_wide(
         }
         if taken.iter().all(|&q| distinct(q, m.pose))
             && let Some(r) = around(m.pose)
+            && win.reaches(r.pose, field.res)
         {
             taken.push(m.pose);
             rivals.push(((best_total - t) / cfg.temperature, r));
@@ -546,6 +557,26 @@ mod tests {
             for b in 0..3 {
                 let r: f64 = (0..3).map(|e| v[a][e] * l[e] * v[b][e]).sum();
                 assert!((r - m[a][b]).abs() < 1e-9);
+            }
+        }
+    }
+
+    #[test]
+    fn a_wide_search_answers_from_its_window() {
+        // 2027-01-01, a robot 6 cm off and told to look within 0.3 m took a like place 0.7 m away: the blocks at the window's edge reach past it, and the answer was refined farther still.
+        let map = kf(corner());
+        let field = Field::build(&FieldConfig::default(), &[(Pose2::IDENTITY, &map)], 1.0).unwrap();
+        for off in [0.45, 0.55, 0.65] {
+            let win = Window {
+                center: Pose2::new(off, 0.0, 0.0),
+                half_xy: 0.3,
+                half_yaw: 6f64.to_radians(),
+                step_yaw: 2f64.to_radians(),
+            };
+            if let Some(w) = match_wide(&field, &map, win, &MatchConfig::default()) {
+                for p in std::iter::once(&w.best).chain(w.rivals.iter().map(|(_, r)| r)) {
+                    assert!((p.pose.x - off).abs() <= 0.3 + field.res + 1e-9, "{off}: answered {}", p.pose.x);
+                }
             }
         }
     }

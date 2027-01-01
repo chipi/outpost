@@ -120,6 +120,30 @@ class DepthSlice(unittest.TestCase):
         self.assertTrue([x for x in floor if x > 1.45])
         self.assertLess(max(doubt), 1.45)
 
+    def stairwell(self, at, yaw, size=(0.4, 0.7), deep=1.0):
+        """A stairwell with upright sides, its corner at the origin and the rest of it towards -x, -y, seen from `at` looking `yaw` degrees."""
+        rot, out, c, s = depthslice._rotation(MOUNT), [], math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+        ox, oy = at[0] + c * MOUNT["x_m"] - s * MOUNT["y_m"], at[1] + s * MOUNT["x_m"] + c * MOUNT["y_m"]
+        for v in range(K["height"]):
+            for u in range(K["width"]):
+                d = (1.0, -(u + 0.5 - K["cx"]) / K["fx"], -(v + 0.5 - K["cy"]) / K["fy"])
+                dx, dy, dz = (sum(r[i] * d[i] for i in range(3)) for r in rot)
+                wx, wy, t = c * dx - s * dy, s * dx + c * dy, -MOUNT["z_m"] / dz if dz < -1e-9 else 0.0
+                if t and -size[0] < ox + t * wx < 0 and -size[1] < oy + t * wy < 0:
+                    t = min(-(MOUNT["z_m"] + deep) / dz, *(((0.0 if w > 0 else -far) - o) / w for w, far, o in ((wx, size[0], ox), (wy, size[1], oy)) if w))
+                out.append(int(t * 1000 + 0.5) if 0 < t < 4 else 0)
+        return out
+
+    def test_the_corner_of_a_hole_is_in_doubt_although_no_ray_goes_far_enough_down_there(self):
+        """2027-01-01: a stairwell's corner counted as seen floor, and a plan led the body over it."""
+        for at, yaw in (((-0.7, 0.7), -45), ((0.75, -0.75), 135), ((-0.95, 0.4), -20)):
+            _, missing, doubt = depthslice.ground(self.stairwell(at, yaw), K["width"], K["height"], K, MOUNT, 1.8)
+            c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+            hole = [(at[0] + c * x - s * y, at[1] + s * x + c * y) for x, y in missing + doubt]
+            self.assertTrue(missing, (at, yaw))
+            self.assertLess(min(math.dist(p, (-0.02, -0.02)) for p in hole), 0.05, (at, yaw))
+            self.assertLess(max(max(x, y) for x, y in hole), 0.08, (at, yaw))               # and the floor beside it is not
+
     def test_with_no_floor_seen_beyond_the_doubt_goes_as_far_as_the_view(self):
         self.assertGreater(max(self.straight(self.walled(MOUNT, hole=(1.3, 2.5, -5.0, 5.0)))[2]), 1.7)
         doubt = self.straight(self.walled(MOUNT, wall_x=1.4))[2]

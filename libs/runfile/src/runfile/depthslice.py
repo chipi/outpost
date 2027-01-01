@@ -133,6 +133,23 @@ FLOOR_ROWS = 160
 FLOOR_CELL_M = 0.05
 
 
+CORNER_COLUMNS = 4              # how many columns back a hole's edges are read from, to follow them to its corner
+CORNER_M = 1.3                  # nearer than this: farther off the rows lie too far apart on the floor to say where the far edge runs, and the robot sees the corner again from nearer
+
+
+def _corner(before: tuple, end: tuple, strip) -> None:
+    """The two edges of a hole, each from its place in `before` to its place in `end`, followed until they meet."""
+    was, now = math.dist(*before), math.dist(*end)
+    if now >= was or math.hypot(*end[0]) > CORNER_M:
+        return                          # it gets no shorter: what ends it is the picture's side or a thing in front
+    steps = int(CORNER_COLUMNS * now / (was - now))
+    if steps > COLUMNS // 2:
+        return                          # edges this near parallel meet nowhere near
+    for n in range(1, steps + 1):
+        k = n / CORNER_COLUMNS
+        strip(*(tuple(e + k * (e - b) for b, e in zip(before[j], end[j])) for j in (0, 1)))
+
+
 def ground(values, width: int, height: int, k: dict, mount: dict, reach_m: float, columns: int = COLUMNS) -> tuple:
     """(floor, missing, doubt) within `reach_m`, each place once per FLOOR_CELL_M: where the floor was seen, where a ray went through the floor's height and met something BELOW_M or more under
     it, and the strip behind such a place of which nothing can be said. A missing place is where the ray crossed the floor's height, which is inside the hole, not what it met down there. A ray
@@ -140,9 +157,13 @@ def ground(values, width: int, height: int, k: dict, mount: dict, reach_m: float
 
     The strip: from a low camera a ray meets the far side of a hole before it is BELOW_M down, over a quarter of the way to that edge (20 cm at 0.8 m, 46 at 1.8), and under LOW_M down it looks
     like floor. So each column, read outwards, is in doubt from its last missing place to the first floor after it, that floor's own place included; to the thing that stands there; or as far as
-    it reaches."""
+    it reaches.
+
+    The corner: a ray that crosses only the corner of a hole meets its side before it is BELOW_M down, so the columns there see no hole at all. Where the hole gets shorter from column to column
+    and then ends, its two edges are followed to where they meet, and what lies between them is in doubt too (2027-01-01, a body 2 cm over a stairwell's corner that counted as seen floor)."""
     rot = _rotation(mount)
     floor, missing, doubt = {}, {}, {}
+    spans = []                          # per column, where it crosses the hole: from its first missing place to the floor beyond; None without one
 
     def put(into: dict, x: float, y: float) -> None:
         if math.hypot(x, y) <= reach_m:
@@ -155,6 +176,7 @@ def ground(values, width: int, height: int, k: dict, mount: dict, reach_m: float
     for i in range(columns):
         u = int((i + 0.5) * width / columns)
         a = -(u + 0.5 - k["cx"]) / k["fx"]
+        first = None
         last = edge = None              # the last missing place, while no floor was seen beyond it; then the first floor there
         for j in reversed(range(FLOOR_ROWS)):
             v = int((j + 0.5) * height / FLOOR_ROWS)
@@ -168,7 +190,11 @@ def ground(values, width: int, height: int, k: dict, mount: dict, reach_m: float
             if up <= -BELOW_M:
                 z = -mount["z_m"] / dz
                 last = (z * dx, z * dy)
+                first = first or last
                 put(missing, *last)
+            elif dz < 0 and up <= -LOW_M[0] and math.hypot(x := -mount["z_m"] / dz * dx, y := -mount["z_m"] / dz * dy) <= CORNER_M:
+                first, last = first or (x, y), (x, y)           # near by, this far under the floor is a hole's side and no tilt
+                put(doubt, x, y)
             elif dz >= 0 or up > -LOW_M[0]:
                 at = (z * dx, z * dy)
                 if last is not None:
@@ -178,6 +204,11 @@ def ground(values, width: int, height: int, k: dict, mount: dict, reach_m: float
                     put(doubt if edge is not None and math.dist(at, edge) < FLOOR_CELL_M / 2 else floor, *at)     # more than one ray meets the side just under the edge
         if last is not None and (far := math.hypot(*last)) < reach_m:
             strip(last, (last[0] * reach_m / far, last[1] * reach_m / far))
+        spans.append((first, edge) if first and edge else None)
+    for side in (spans, spans[::-1]):
+        for i in range(CORNER_COLUMNS, len(side) - 1):
+            if side[i + 1] is None and side[i] and side[i - CORNER_COLUMNS]:
+                _corner(side[i - CORNER_COLUMNS], side[i], strip)
     return ([p for q, p in floor.items() if q not in doubt], list(missing.values()), [p for q, p in doubt.items() if q not in missing])
 
 

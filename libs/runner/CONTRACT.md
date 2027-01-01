@@ -757,7 +757,9 @@ floor (a lidar alone) is not held to this, and nothing here keeps it from a stai
 above the floor meets the far side of a hole before it is 5 cm down, over the last quarter of the
 way to that edge: 20 cm with the edge 0.8 m away, 46 cm at 1.8 m. Each column of the picture is in
 doubt from its last missing place to the first floor beyond, or to what stands there, or as far as
-it reaches. A place in doubt is a hole to the navigator until three views in a row see floor there
+it reaches. At a hole's corner no ray gets 5 cm down, so within 1.3 m the hole's two edges are
+followed to where they meet and what lies between them is in doubt too.
+A place in doubt is a hole to the navigator until three views in a row see floor there
 with no hole or doubt of their own within 10 cm of it: in practice from the other side.
 
 `low`, `floor` and `floor_missing` are read with the camera's tilt as the floor in the picture shows
