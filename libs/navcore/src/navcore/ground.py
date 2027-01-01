@@ -15,7 +15,7 @@ A place in doubt is a hole until views see floor there that have no doubt or hol
 past it lands on it when the robot is a few centimetres off. From the other side the edge is the near one, and sharp. Seen in doubt once, a place is no longer floor it has seen.
 
 Every place is kept beside the stand it was seen from: the nearest of the places the map is drawn from (`lie`). When the map is put right a stand moves, and what was seen from it moves with it; the
-rest stays. Each is placed again from where it was first measured, so corrections do not add up. Where two fall together the hole wins.
+rest stays. Each is placed again from where it was first measured, so corrections do not add up. Where two fall together the hole wins, and seen floor wins over a place closed because nobody saw it.
 
 A robot with nothing that sees the floor (a lidar alone) is not held to any of this, and nothing here keeps it from a stairwell."""
 
@@ -98,7 +98,12 @@ class Ground:
                 held[goes[q]] = [max(n, e[0]), min(k, e[1]), is_one or e[2]]
             setattr(self, name, held)
         self._on = on
+        self._open()
         return self._holes() != was
+
+    def _open(self) -> None:
+        """A closed place counts as seen by the same measure that closed it, whether the camera saw it since or the map moved it onto seen floor."""
+        self._shut = {q for q in self._shut if not self._known(self._place(q))}
 
     def _at_home(self, q: tuple) -> tuple:
         """A cell's place in this memory's frame, from the stand it was seen from."""
@@ -133,7 +138,10 @@ class Ground:
         self._shut -= seen
         past = {q for q in seen & self._doubt.keys() if not any((q[0] + dx, q[1] + dy) in gone or (q[0] + dx, q[1] + dy) in dim for dx, dy in BESIDE)}
         changed = self._count(self._missing, gone, seen)
-        return self._count(self._doubt, dim, past) or changed
+        changed = self._count(self._doubt, dim, past) or changed
+        if self._shut:
+            self._open()
+        return changed
 
     @staticmethod
     def _count(held: dict, said: set, seen: set) -> bool:

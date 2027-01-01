@@ -14,6 +14,7 @@ from navcore.clock import time
 from navcore.decision import decision
 from navcore.follow import Twist
 from navcore.ground import CELL_M, NEXT_M, Ground
+from navcore.hung import Hung
 from navcore.near import Near
 
 NEAR_M = 1.5                # how far from the robot what the camera saw is remembered beside the map: past it the map has a second or two to draw it
@@ -29,7 +30,7 @@ TICK_S = 0.1
 class Minder:
     def __init__(self, nav):
         self.nav, self.near = nav, Near(NEAR_M)
-        self.ground = Ground(nav.fp.radius_m)
+        self.ground, self.hung = Ground(nav.fp.radius_m), Hung()
         self._again = self._sees_floor = self._new_map = False
         self._held_at: tuple | None = None      # the unseen place or the hole that holds its forward commands now
         self._held_s = self._held_t = 0.0       # for how long, in commands that wanted forward
@@ -74,15 +75,19 @@ class Minder:
             self.nav._keep_blocked([b for b in self.nav.blocked if b not in lost])
 
     def placed(self) -> None:
-        """A fix was taken: what is known of the floor lies as the map lies now."""
+        """A fix was taken: what is known of the floor, and every obstacle remembered, lies as the map lies now."""
         loc = self.nav.localisation
         if loc.begun_again:
             self.ground.begin_again(loc.pose())
+            self.hung.begin_again()
             self._new_map = self._again = True
             self.nav.record(event="own_map_begun_again", pose=loc.pose(), places=self.ground.missing(),
                             decision=decision("own_map_begun_again", "the map was begun again: of what it knew of the floor the holes stay, where they lie from the robot", places=self.ground.missing()))
         if self.ground.lie(loc.stands):
             self._again = True
+        if goes := self.hung.lie(self.nav.blocked, loc.stands):
+            self.near.move(lambda p: goes.get(p, p))
+            self.nav._keep_blocked([goes.get(p, p) for p in self.nav.blocked])
 
     def _pose_at(self, t_ns: int) -> tuple | None:
         held = list(self.nav.loc._odom)

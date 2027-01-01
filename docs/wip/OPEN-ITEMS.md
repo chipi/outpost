@@ -269,6 +269,15 @@ Not known: whether that caused the end; this room passed about half of its earli
   passed only from its cache. The new release builds the four LEGO robots' 196 files byte for byte as
   the old one did; `LDRAW_ZIP_SHA256` names it now, and a fresh `ldraw-fetch` passes.
 
+- **The robot's memory on the map, in the Observatory** (the operator's idea, 2027-01-01, for later:
+  a mockup first). At any moment of a run, drawn over its map as layers that go on and off: the
+  floor it has seen, holes and places in doubt, places it closed because nobody saw the floor,
+  obstacle points by what put them there (camera or ultrasonic), places it gave up, and the way it
+  planned; a click says when a thing was remembered, by what, and why it went. In the simulator, what
+  is remembered where nothing stands is marked. First a gap in the recording: a run keeps the
+  obstacle points, and neither the closed places nor what put a point there, so two refusals of
+  2027-01-01 had to be rebuilt from replays, and one is still not explained.
+
 ## 4. Accepted, but we are not happy with it
 
 - **Pollen's settings list does not know our odometry keys (2026-12-31).** With our patch on, their

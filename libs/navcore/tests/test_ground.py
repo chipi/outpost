@@ -107,7 +107,7 @@ FLOOR = [(0.05 * i + 0.025, 0.05 * j + 0.025) for i in range(-10, 30) for j in r
 
 def remembers(stands):
     """A robot that saw the edge from its first stand, and another 10 m on from its second."""
-    nav = types.SimpleNamespace(fp=types.SimpleNamespace(radius_m=0.11), ring_m=0.15, loco=types.SimpleNamespace(cruise_mps=0.25, brake_mps2=1.0), record=lambda **e: None, move=lambda tw: None, _applied=types.SimpleNamespace(vx=0.0))
+    nav = types.SimpleNamespace(blocked=[], fp=types.SimpleNamespace(radius_m=0.11), ring_m=0.15, loco=types.SimpleNamespace(cruise_mps=0.25, brake_mps2=1.0), record=lambda **e: None, move=lambda tw: None, _applied=types.SimpleNamespace(vx=0.0))
     nav.localisation = types.SimpleNamespace(pose=lambda: (0.5, 0.05, math.pi / 2), rest=None, stands=stands, begun_again=False)
     own = Minder(nav)
     own._sees_floor = True
@@ -238,6 +238,22 @@ fence.take((0.0, 0.0, 0.0), seen_to_the_right, [])
 fence.shut((1.0, 0.3), 0.15)
 near = [p for p in fence.closed() if math.dist(p, (1.0, 0.3)) <= 0.2]
 check("an unseen place is closed with the unseen ones round it, and no seen one", len(near) > 15 and not any(fence._known(p) for p in near), len(near))
+# 2027-01-01, a counted drive: the places it closed inside a door stayed closed on floor its camera had seen round them, and it never went into the room
+across = lambda x0, x1: [(x0 + 0.05 * i, -0.475 + 0.05 * j) for i in range(round((x1 - x0) / 0.05)) for j in range(20)]     # noqa: E731
+gaps = Ground(0.11)
+gaps.take((0.0, 0.0, 0.0), across(0.825, 1.5), [])
+gaps.shut((1.675, 0.0), 0.15)
+gaps.take((0.0, 0.0, 0.0), [p for p in across(0.825, 2.0) if int(p[0] / 0.05) % 2], [])
+check("a closed place opens by the measure that closed it: floor seen on both sides of it", not gaps.closed(), len(gaps.closed()))
+shifted = Ground(0.11)
+shifted.lie([[1, 0.0, 0.0, 0.0]])
+shifted.take((0.0, 0.0, 0.0), across(0.825, 1.5), [])
+shifted.shut((1.675, 0.0), 0.15)
+shifted.lie([[1, 0.0, 0.0, 0.0], [2, 4.0, 0.0, math.pi]])
+shifted.take((4.0, 0.0, math.pi), across(0.825, 2.0), [])
+held = len(shifted.closed())
+shifted.lie([[1, 0.5, 0.0, 0.0], [2, 4.0, 0.0, math.pi]])
+check("and so does one the corrected map lays on seen floor", held > 10 and not shifted.closed(), (held, len(shifted.closed())))
 core = types.SimpleNamespace(drops=[], edges=[], suspects=types.SimpleNamespace(points=lambda: []), _own=m)
 check("a recovery is told of the hole as of a drop", Navigator.hazards(core) == m.no_floor() + m.not_seen() and len(m.no_floor()) > 1)
 beside = types.SimpleNamespace(no_floor=lambda: [(0.0, 0.2)], not_seen=lambda: [])
