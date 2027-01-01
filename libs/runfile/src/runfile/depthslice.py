@@ -137,15 +137,15 @@ CORNER_COLUMNS = 4              # how many columns back a hole's edges are read 
 CORNER_M = 1.3                  # nearer than this: farther off the rows lie too far apart on the floor to say where the far edge runs, and the robot sees the corner again from nearer
 
 
-def _corner(before: tuple, end: tuple, strip) -> None:
-    """The two edges of a hole, each from its place in `before` to its place in `end`, followed until they meet."""
-    was, now = math.dist(*before), math.dist(*end)
-    if now >= was or math.hypot(*end[0]) > CORNER_M:
+def _corner(before: tuple, end: tuple, high_m: float, strip) -> None:
+    """The two edges of a hole, each from its place in `before` to its place in `end`, followed until they meet. The next column saw no hole, so it crosses no more of one than leaves a ray less than
+    LOW_M under the floor: where the edges' own course says more, they turned in between, and it is followed no farther than that allows."""
+    was, now, off = math.dist(*before), math.dist(*end), math.hypot(*end[0])
+    unseen = LOW_M[0] * off / high_m
+    shorter = max((was - now) / CORNER_COLUMNS, now - unseen)           # from one column to the next
+    if now >= was or off > CORNER_M or shorter <= 0:
         return                          # it gets no shorter: what ends it is the picture's side or a thing in front
-    steps = int(CORNER_COLUMNS * now / (was - now))
-    if steps > COLUMNS // 2:
-        return                          # edges this near parallel meet nowhere near
-    for n in range(1, steps + 1):
+    for n in range(1, int(now / shorter) + 1):
         k = n / CORNER_COLUMNS
         strip(*(tuple(e + k * (e - b) for b, e in zip(before[j], end[j])) for j in (0, 1)))
 
@@ -208,7 +208,7 @@ def ground(values, width: int, height: int, k: dict, mount: dict, reach_m: float
     for side in (spans, spans[::-1]):
         for i in range(CORNER_COLUMNS, len(side) - 1):
             if side[i + 1] is None and side[i] and side[i - CORNER_COLUMNS]:
-                _corner(side[i - CORNER_COLUMNS], side[i], strip)
+                _corner(side[i - CORNER_COLUMNS], side[i], mount["z_m"], strip)
     return ([p for q, p in floor.items() if q not in doubt], list(missing.values()), [p for q, p in doubt.items() if q not in missing])
 
 
