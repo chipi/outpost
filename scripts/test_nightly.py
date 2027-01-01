@@ -101,9 +101,9 @@ p, _ = run("1.00")
 check("the night starts the recorder, reads it at its end, and leaves none running", "NIGHTLY BUSY" in p.stdout
       and subprocess.run(["pgrep", "-f", f"busy.py record {tmp}"], capture_output=True).returncode == 1, p.stdout[-300:])
 cpu, spin = min(os.sched_getaffinity(0)), "while True: pass"
-fake = tmp / "robotd"
+fake = tmp / "mapd"
 fake.write_text(spin)
-pair = [subprocess.Popen([sys.executable, *a], preexec_fn=lambda n=n: (os.sched_setaffinity(0, {cpu}), os.nice(n))) for a, n in (([str(fake)], 10), (["-c", spin], 0))]
+pair = [subprocess.Popen([sys.executable, *a, "robotd-duck-a-map.toml"], preexec_fn=lambda n=n: (os.sched_setaffinity(0, {cpu}), os.nice(n))) for a, n in (([str(fake)], 10), (["-c", spin], 0))]
 rec = subprocess.Popen([sys.executable, str(BUSY), "record", str(tmp / "busy.jsonl")])
 time.sleep(4.5)
 for q in (*pair, rec):
@@ -111,9 +111,9 @@ for q in (*pair, rec):
     q.wait()
 rows = [json.loads(x) for x in (tmp / "busy.jsonl").read_text().splitlines()]
 mine = [t for r in rows[1:] for t in r["threads"] if t["tid"] == pair[0].pid]
-check("a robot's program that waits for a processor is recorded with how long and where", len(mine) >= 2 and max(t["waited"] for t in mine) > 100 and all(t["of"] == "robotd" and t["on"] == cpu for t in mine), mine)
+check("a robot's program that waits for a processor is recorded with how long and where", len(mine) >= 2 and max(t["waited"] for t in mine) > 100 and all(t["of"] == "mapd" and t["nice"] == os.nice(0) + 10 and t["on"] == cpu for t in mine), mine)
 p = subprocess.run([sys.executable, str(BUSY), "read", str(tmp / "busy.jsonl"), "2"], capture_output=True, text=True)
-check("... and the reading names it, and what ran beside it", p.returncode == 0 and "robotd/" in p.stdout and "beside it" in p.stdout, p.stdout)
+check("... and the reading names it, and what ran beside it", p.returncode == 0 and "mapd/" in p.stdout and "beside it" in p.stdout, p.stdout)
 
 # the nightly's output folder: NIGHTLY_DIR, else <data>/nightly from the installation; its scratch is never under `data`
 
