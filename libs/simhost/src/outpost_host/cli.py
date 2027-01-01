@@ -146,12 +146,15 @@ def call(c: C.Client, a) -> int:
     return 0 if st["state"] == want else 1
 
 
+SHUTDOWN_S = 180.0       # the robots a service has up go down before it ends
+
+
 def serve(a) -> int:
     import signal
     import threading
 
     from outpost_host import drivers, face, imageface, perception, reader, service
-    from runfile import installation
+    from runfile import installation, parentwatch
 
     try:
         inst = installation.load(a.installation)
@@ -164,6 +167,7 @@ def serve(a) -> int:
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
+    parentwatch.start_from_env(grace_s=SHUTDOWN_S)        # a test's service ends with the test, its robots taken down first; one started by hand or by systemd is not told
     svc.adopt()         # what an earlier service left running: adopted if it was up, stopped if not (ADR-0040 decision 11), before this one answers
     threading.Thread(target=svc.serve, daemon=True).start()
     while svc.server is None and not stop.is_set():

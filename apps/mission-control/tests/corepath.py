@@ -27,7 +27,7 @@ import urllib.request
 from pathlib import Path
 
 from common import check
-from runfile import childenv
+from runfile import childenv, parentwatch
 from runfile.scratch import SCRATCH_CANDIDATES, SCRATCH_ENV, SCRATCH_MIN_BYTES, SCRATCH_MIN_INODES, _fstype, free_port, scratch_root  # noqa: F401 - moved to runfile.scratch (a pass shares it); the tests name them here
 
 REPO = Path(__file__).resolve().parents[3]
@@ -160,7 +160,7 @@ def program_env() -> dict:
 def start_host_service(installation: Path, bind: str, log: Path, env: dict | None = None) -> subprocess.Popen:
     """`outpost-host serve` over `installation`, as an operator runs it (its own process group: `stop_service` ends it). The one place a test starts a host service."""
     return subprocess.Popen(["uv", "run", "--frozen", "--project", str(REPO / "libs" / "simhost"), "outpost-host", "serve", "--bind", bind],
-                            env=dict(env if env is not None else program_env(), OUTPOST_INSTALLATION=str(installation)), stdout=open(log, "w"), stderr=subprocess.STDOUT,
+                            env=dict(env if env is not None else program_env(), OUTPOST_INSTALLATION=str(installation), **parentwatch.of_this_process()), stdout=open(log, "w"), stderr=subprocess.STDOUT,
                             start_new_session=True)
 
 
@@ -295,7 +295,7 @@ class Stack:
         self.data = data
         # nxt-web (a program the host service starts) records a drive session into $OBSERVATORY_DATA and keeps its config under $OUTPOST_GATE_DATA: both in this scratch folder, never the checkout's
         (tmp / "nxt-data").mkdir()
-        env = dict(program_env(), OUTPOST_INSTALLATION=str(self.installed), OBSERVATORY_DATA=str(data), OUTPOST_GATE_DATA=str(tmp / "nxt-data"))
+        env = dict(program_env(), OUTPOST_INSTALLATION=str(self.installed), OBSERVATORY_DATA=str(data), OUTPOST_GATE_DATA=str(tmp / "nxt-data"), **parentwatch.of_this_process())
         uv = ["uv", "run", "--frozen", "--project"]
         mc_port, obs_port = self.mc.rpartition(":")[2], self.obs.rpartition(":")[2]
         self._start("host", uv + [str(REPO / "libs" / "simhost"), "outpost-host", "serve", "--bind", self.host_url.removeprefix("http://")], env)

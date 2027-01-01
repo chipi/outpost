@@ -11,7 +11,7 @@ import signal
 import sys
 from pathlib import Path
 
-from runfile import installation, lag, layout
+from runfile import installation, lag, layout, parentwatch
 
 from .api import serve
 from .auth import SCOPES
@@ -205,6 +205,7 @@ def main(argv=None) -> int:
     server = serve(mc, host or "127.0.0.1", int(port), scope)
     mc.start()
     signal.signal(signal.SIGTERM, _terminate)
+    parentwatch.start_from_env(grace_s=30.0)        # a test's server ends with the test; one started by hand or by systemd is not told
     print(f"mission-control: {len(configs)} robot(s), http://{host or '127.0.0.1'}:{server.server_address[1]}/api/v1/", flush=True)
     try:
         server.serve_forever()
