@@ -19,7 +19,9 @@ pub struct WallConfig {
     pub gap_m: f64,
     /// Views of one keyframe that must agree.
     pub min_views: u32,
-    /// Two walls run the same way when they differ by less.
+    /// Two walls run the same way when they differ by less. A home may have real walls a few degrees apart, and tied they bend
+    /// the map: at four degrees one with walls at 4, 5 and 6 came out turned by more than a degree. A robot whose heading is
+    /// farther off than this is put right by what it recognises, not by a wall.
     pub same_rad: f64,
     /// Directions that differ by more than `same_rad` and less than this are too near to tell apart: where they are many, as
     /// along a curved wall, none is used.
@@ -35,7 +37,7 @@ impl Default for WallConfig {
             off_m: 0.03,
             gap_m: 0.3,
             min_views: 2,
-            same_rad: 4f64.to_radians(),
+            same_rad: 1f64.to_radians(),
             apart_rad: 12f64.to_radians(),
             sigma_rad: 0.3f64.to_radians(),
         }
@@ -128,6 +130,14 @@ pub fn ties(cfg: &WallConfig, off: &[f64]) -> Vec<usize> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn two_walls_a_degree_and_a_half_apart_are_not_tied() {
+        let (cfg, off) = (WallConfig::default(), 1.5f64.to_radians());
+        assert!(ties(&cfg, &[off; 6]).is_empty());
+        assert!(ties(&cfg, &[0.0, 0.0, off, off]).is_empty(), "where both were seen a wall's own direction is in doubt");
+        assert_eq!(ties(&cfg, &[0.002, 0.001, 0.0]), vec![0, 1, 2]);
+    }
+
     fn wall(from: [f64; 2], dir: f64, len: f64, n: usize) -> Vec<[f64; 3]> {
         (0..n)
             .map(|i| {
@@ -165,14 +175,14 @@ mod tests {
         let mut s = Seen::default();
         s.add(&cfg, 0.1, 1.0);
         assert!(s.walls(&cfg).is_empty());
-        s.add(&cfg, 0.1 + PI + 0.01, 1.0);
-        assert!((s.walls(&cfg)[0] - 0.105).abs() < 1e-9);
+        s.add(&cfg, 0.1 + PI + 0.004, 1.0);
+        assert!((s.walls(&cfg)[0] - 0.102).abs() < 1e-9);
     }
 
     #[test]
     fn a_tie_reaches_back_to_the_first_sighting() {
         let cfg = WallConfig::default();
-        assert_eq!(ties(&cfg, &[0.01, 1.5, 0.02, 0.0, 1.57]), vec![0, 2, 3]);
+        assert_eq!(ties(&cfg, &[0.005, 1.5, 0.01, 0.0, 1.57]), vec![0, 2, 3]);
         assert!(ties(&cfg, &[1.5, 1.57]).is_empty());
     }
 
