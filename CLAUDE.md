@@ -11,4 +11,6 @@ it here so every harness reads the same rules.
   a test, a script or a runner to assemble a robot's stack itself, stop: that is a gap in the core
   path, to be raised with the operator, not worked around.
 - Skills for this repo are in `.claude/skills/`; load the matching one before running a simulator,
-  a challenge batch or a training request.
+  a challenge batch or a training request, and `use-observatory`, `use-mission-control` or
+  `use-workshop` before reading a drive, operating a robot or working with sensors, worlds and
+  projects.

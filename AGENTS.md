@@ -143,6 +143,14 @@ The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
    never loosen the sandbox to make a recipe work: that is a gap to raise with the operator. A
    machine is a resource named in the installation file, never part of the platform. One that someone
    else looks after is started by them, on the operator's go for each run.
+9. **Our own apps first** (the operator, 2027-01-01). A robot is operated through Mission Control, a
+   drive is read in the Observatory, sensors, worlds, training projects and comparisons are kept in
+   the Workshop; the skills `use-mission-control`, `use-observatory` and `use-workshop` say how.
+   After every drive, open it in the Observatory and look at the picture **before** naming a cause,
+   changing code or writing a script: on 2026-12-31 a day went into the gyro and the map maker with
+   private scripts, and the fault, remembered obstacles turned across the rooms, was plain in the
+   first picture. What an app cannot do or show is a gap to raise and close in the app, not a reason
+   for a private tool.
 
 ---
 
@@ -193,6 +201,7 @@ The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
 | The navigator and its contract | `libs/runner/CONTRACT.md`, RFC-0038 |
 | Running any training | [`docs/guides/how-we-train.md`](docs/guides/how-we-train.md), ADR-0045, RFC-0057 |
 | Learned controllers | ADR-0028, `docs/wip/LEARNING-ARC-PLAN.md` |
+| Using the lab's own apps | the skills `use-observatory`, `use-mission-control`, `use-workshop` in `.claude/skills/` |
 | Running a simulator, a batch, reading a run | the skills in `.claude/skills/` (`sim-run`, `challenge-batch`, `run-analysis`, `robotics-run-read`, `training-run`) |
 | What every command does | [`docs/guides/command-line.md`](docs/guides/command-line.md) |
 | Which document holds what | [`docs/process.md`](docs/process.md) |

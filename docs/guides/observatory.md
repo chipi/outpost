@@ -65,7 +65,7 @@ data), then serve:
 
 ```sh
 OBSERVATORY_DATA=$SCRATCH/data OBSERVATORY_INDEX=$SCRATCH/index.sqlite \
-  uv run --frozen observatory serve --port 18170
+  uv run --frozen observatory serve --bind 127.0.0.1:18170
 ```
 
 Open `http://127.0.0.1:18170/` (it redirects to `/web/three/`). Both variables can instead live
