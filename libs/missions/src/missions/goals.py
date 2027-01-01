@@ -23,6 +23,7 @@ DEFAULT_DONE_WHEN = {
     "inventory": {},
 }
 DEFAULT_BUDGET_MIN = 5.0
+EXPLORE_BUDGET_MIN = 15.0    # a home of six rooms took 8 minutes to map (2027-01-01); an exploring robot ends by itself when nothing new comes, so this only bounds it
 KINDS_MAX = 8           # of one search
 
 BUDGET_KINDS = ("explore", "inventory", "go_to_object")
@@ -140,7 +141,7 @@ def validate(spec, *, require_name: bool = True) -> dict:
         budget = spec.get("budget") or {}
         if not isinstance(budget, dict) or set(budget) - {"minutes"}:
             raise invalid("budget is {minutes}", "bad_goal")
-        out["budget"] = {"minutes": _num(budget.get("minutes", DEFAULT_BUDGET_MIN), "budget minutes")}
+        out["budget"] = {"minutes": _num(budget.get("minutes", EXPLORE_BUDGET_MIN if kind == "explore" else DEFAULT_BUDGET_MIN), "budget minutes")}
     elif spec.get("budget"):
         raise invalid(f"a {kind} goal has no budget", "bad_goal")
     if "scene" in spec:
