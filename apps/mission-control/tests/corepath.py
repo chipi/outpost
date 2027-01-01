@@ -423,6 +423,11 @@ class Stack:
     # ---- the stages ---------------------------------------------------------------------------------------------------------------------------------
     def bring_up(self, up_within_s: float = UP_WITHIN_S) -> None:
         """Stage 2: Mission Control lists the robot's environments (from the host service); asking for one brings it up and Mission Control reports `up`."""
+        if self.environment != "real":
+            got = subprocess.run([sys.executable, str(REPO / "scripts" / "worktree.py"), "check", "--drive", self.robot], capture_output=True, text=True)
+            check(f"2. this checkout has what a drive of {self.robot} starts", got.returncode == 0, got.stdout.strip() or got.stderr[-500:])
+            if got.returncode:
+                raise Stop("this checkout is not set up: `make worktree-setup`")
         base = f"{self.mc}{API}/robots/{self.robot}"
         st, body = call("GET", base + "/environments")
         listed = [e.get("environment") for e in body.get("environments", [])] if st == 200 else []
@@ -435,10 +440,12 @@ class Stack:
             raise Stop(f"the environment was refused: {body}")
 
         def up():
+            if ((self.host("GET", "/status")[1].get("robots") or {}).get(self.robot) or {}).get("state") == "failed":
+                return "failed"                 # it will not come up by waiting: the reason is in the row below
             s, b = call("GET", base + "/environments")
             return s == 200 and any(e.get("environment") == self.environment and e.get("up") is True for e in b.get("environments", []))
 
-        ok = bool(wait_for(up, up_within_s, 2.0))
+        ok = wait_for(up, up_within_s, 2.0) is True
         check(f"2. Mission Control reports {self.robot} on {self.environment} up within {up_within_s} s", ok, self.host("GET", "/status")[1] if not ok else None)
         if not ok:
             raise Stop("the environment did not come up")
