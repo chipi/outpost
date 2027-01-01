@@ -32,6 +32,7 @@ PREFIXES = {
 # `OUTPOST_` has no prefix rule: a new OUTPOST_ variable is a secret or a path until someone says otherwise. Listed one by one, with where it is read.
 OUTPOST = {
     "OUTPOST_EXIT_WITH_PARENT": "runfile/parentwatch.py: the starter's pid, set by the starter and never inherited (the function sets it)",
+    "OUTPOST_EXIT_WITH_STARTER": "runfile/parentwatch.py: the same for a program started through `uv run`: the starter's pid and start time, taken out by the server that reads it",
     "OUTPOST_SITES": "robots/duck/src/duck/robot.py:15: the duck navigator's memory between runs; dropped, it falls back to a folder in the repository (Q9: one list for every navigator)",
 }
 

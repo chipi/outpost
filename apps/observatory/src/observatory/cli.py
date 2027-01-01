@@ -523,7 +523,9 @@ def _bind(text: str) -> tuple:
 
 def cmd_serve(args) -> None:
     from observatory.server import make_server
+    from runfile import parentwatch
 
+    parentwatch.start_from_env()        # a test's server ends with the test; one started by hand or by systemd is not told
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     cat = _cat(args, owner=True)
     host, port = _bind(args.bind)

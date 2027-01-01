@@ -24,7 +24,7 @@ import urllib.request
 from pathlib import Path
 
 from outpost_runner.placement import HostService, Refused
-from runfile import childenv
+from runfile import childenv, parentwatch
 from runfile.scratch import free_port, scratch_root
 
 SOCKET_PATH_MAX = 107          # a Unix socket's path is at most 107 bytes
@@ -129,7 +129,7 @@ class PrivateHost:
                                                                      pollen_settings() if any(e == "pollen" for _, e in self.pairs) else None, self.models)}, indent=1))
             # nxt-web, a program the service starts, records into $OBSERVATORY_DATA and keeps its settings under $OUTPOST_GATE_DATA: in this folder, never the checkout's or the operator's
             log = open(self.tmp / "host.log", "w")
-            env = dict(self.env(log), OBSERVATORY_DATA=str(self.tmp / "service-data"), OUTPOST_GATE_DATA=str(self.tmp / "gate-data"))
+            env = dict(self.env(log), OBSERVATORY_DATA=str(self.tmp / "service-data"), OUTPOST_GATE_DATA=str(self.tmp / "gate-data"), **parentwatch.of_this_process())
             self.proc = subprocess.Popen(self.argv(self.arm, self.url.removeprefix("http://")),
                                          env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True, cwd=self.arm)
             self._wait_up()
