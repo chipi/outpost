@@ -279,8 +279,14 @@ Not known: whether that caused the end; this room passed about half of its earli
 - **svc-1's nights of 2026-12-27 to 31 were red for one cause:** its robotd had the older odometry
   patch, so it dropped the whole `[odometry]` table and read 10 % long. Mended there on 2026-12-31
   (`make test-core-path ROBOT=duck ENV=pollen`: 106 PASS, the value 0.998), and `outpost-host check`
-  now fails an older patch. Still open from the same nights: the control loop under 45 Hz (2026-12-26
-  and 30) and one unpaired tick (31); neither came back in the check of the 31st.
+  now fails an older patch. Still open from the same nights: one unpaired tick (31).
+- **The duck's control loop under 45 Hz on svc-1, one moment a night** (2026-12-26 44.9, 12-30 39.9,
+  2027-01-01 44.9). Cause not known. robotd counts ticks over 1 s, so 44.9 is 5 ticks lost, a pause
+  of about 0.1 s. `StopWatch` stops a goal on one unhealthy answer, asked every 10 s, so about one
+  such pause in ten is caught. Leading reading, not proven: the nightly runs at niceness 10, and a
+  burst of ordinary work takes the processor. Since 2027-01-01 the night records it
+  (`busy.jsonl`, and a failed target's recordings in `kept/`): read those before anything is changed.
+  The floor is not loosened.
 
 - A navigator outlived its run (seen once in 12 goal-item runs through the host service, at a load
   peak of 18; the coordinator's reading of the code, not proven on that run). Reproduced without a

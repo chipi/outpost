@@ -225,6 +225,9 @@ the 13 frames whose echo the truth reproduces, remembered at the truth's pose, l
 same 13 at the paired pose leave 12. So the difference is the pose, not the frames or the cone. It
 is not in `LEGO_TESTS` (it would turn `make test-lego` red); the fix brings it in.
 
+**2027-01-01:** it still fails on main (3211548c) and no target runs it: the shared fix came, and the
+test was not rewritten to go through the pairing as proposed below. It is no proof of the fix.
+
 ## Proposal for the remaining points (not built)
 
 Options, against the evidence:
