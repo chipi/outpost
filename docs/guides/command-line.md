@@ -387,8 +387,8 @@ one checkout (the arm) over a dataset on a host service of its own, so the opera
 never used; two evaluations are compared.
 
 **When you use it.** Before and after a change that can move a robot's behaviour (RFC-0044's
-values, a model retune). Make the arm's sync targets first (`make sync-libs sync-gate`, and
-`sync-robots` for the duck). For the "before", make a worktree at the base commit.
+values, a model retune). For the "before", make a worktree at the base commit. Set each
+worktree up first with `make worktree-setup`; `make worktree-check` says what one is missing.
 
 | Command | What it does |
 | --- | --- |
