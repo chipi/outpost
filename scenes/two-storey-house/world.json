@@ -1,0 +1,92 @@
+{
+ "world": 1,
+ "name": "Two-storey house",
+ "kind": "home",
+ "steps": [
+  {
+   "do": "site",
+   "size": [
+    8,
+    6
+   ],
+   "start": [
+    1,
+    1,
+    0
+   ]
+  },
+  {
+   "do": "room",
+   "name": "House",
+   "rect": [
+    0,
+    8,
+    0,
+    6
+   ],
+   "high": 2.4
+  },
+  {
+   "do": "wall",
+   "from": [
+    4,
+    0
+   ],
+   "to": [
+    4,
+    6
+   ],
+   "doors": [
+    [
+     1.2,
+     0.9
+    ]
+   ],
+   "high": 2.4
+  },
+  {
+   "do": "stairs",
+   "from": [
+    0.3,
+    5.4
+   ],
+   "count": 14
+  },
+  {
+   "do": "slab",
+   "name": "upper floor",
+   "rect": [
+    4.1,
+    7.9,
+    0.1,
+    5.9
+   ],
+   "top": 2.52
+  },
+  {
+   "do": "put",
+   "thing": "sofa",
+   "at": [
+    6,
+    5.4
+   ]
+  },
+  {
+   "do": "put",
+   "thing": "table",
+   "at": [
+    6,
+    2.4
+   ]
+  },
+  {
+   "do": "put",
+   "thing": "chair",
+   "at": [
+    6,
+    1.6
+   ],
+   "turn": 180
+  }
+ ]
+}

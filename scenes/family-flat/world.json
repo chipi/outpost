@@ -1,0 +1,353 @@
+{
+ "world": 1,
+ "name": "Family flat",
+ "kind": "home",
+ "steps": [
+  {
+   "do": "site",
+   "size": [
+    9,
+    7
+   ],
+   "start": [
+    4.2,
+    3.55,
+    0
+   ]
+  },
+  {
+   "do": "room",
+   "name": "Flat",
+   "rect": [
+    0,
+    9,
+    0,
+    7
+   ]
+  },
+  {
+   "do": "wall",
+   "name": "hall south",
+   "from": [
+    0,
+    3
+   ],
+   "to": [
+    9,
+    3
+   ],
+   "doors": [
+    [
+     2.2,
+     0.9
+    ],
+    [
+     6.6,
+     0.9
+    ]
+   ]
+  },
+  {
+   "do": "wall",
+   "name": "hall north",
+   "from": [
+    0,
+    4.1
+   ],
+   "to": [
+    9,
+    4.1
+   ],
+   "doors": [
+    [
+     1.5,
+     0.8
+    ],
+    [
+     4.4,
+     0.7
+    ],
+    [
+     7.3,
+     0.8
+    ]
+   ]
+  },
+  {
+   "do": "wall",
+   "from": [
+    4.5,
+    0
+   ],
+   "to": [
+    4.5,
+    3
+   ]
+  },
+  {
+   "do": "wall",
+   "from": [
+    3.3,
+    4.1
+   ],
+   "to": [
+    3.3,
+    7
+   ]
+  },
+  {
+   "do": "wall",
+   "from": [
+    5.6,
+    4.1
+   ],
+   "to": [
+    5.6,
+    7
+   ]
+  },
+  {
+   "do": "room",
+   "name": "Living room",
+   "rect": [
+    0,
+    4.5,
+    0,
+    3
+   ],
+   "open": [
+    "south",
+    "north",
+    "west",
+    "east"
+   ]
+  },
+  {
+   "do": "room",
+   "name": "Kitchen",
+   "rect": [
+    4.5,
+    9,
+    0,
+    3
+   ],
+   "open": [
+    "south",
+    "north",
+    "west",
+    "east"
+   ]
+  },
+  {
+   "do": "room",
+   "name": "Hall",
+   "rect": [
+    0,
+    9,
+    3,
+    4.1
+   ],
+   "open": [
+    "south",
+    "north",
+    "west",
+    "east"
+   ]
+  },
+  {
+   "do": "room",
+   "name": "Bedroom",
+   "rect": [
+    0,
+    3.3,
+    4.1,
+    7
+   ],
+   "open": [
+    "south",
+    "north",
+    "west",
+    "east"
+   ]
+  },
+  {
+   "do": "room",
+   "name": "Bathroom",
+   "rect": [
+    3.3,
+    5.6,
+    4.1,
+    7
+   ],
+   "open": [
+    "south",
+    "north",
+    "west",
+    "east"
+   ]
+  },
+  {
+   "do": "room",
+   "name": "Child's room",
+   "rect": [
+    5.6,
+    9,
+    4.1,
+    7
+   ],
+   "open": [
+    "south",
+    "north",
+    "west",
+    "east"
+   ]
+  },
+  {
+   "do": "put",
+   "thing": "sofa",
+   "at": [
+    0.5,
+    1.4
+   ],
+   "turn": 90
+  },
+  {
+   "do": "paint",
+   "colour": "soft",
+   "rect": [
+    1.5,
+    3.3,
+    0.6,
+    2.2
+   ]
+  },
+  {
+   "do": "put",
+   "thing": "low table",
+   "at": [
+    2.3,
+    1.4
+   ],
+   "turn": 90
+  },
+  {
+   "do": "put",
+   "thing": "tv bench",
+   "at": [
+    4.25,
+    1.4
+   ],
+   "turn": -90
+  },
+  {
+   "do": "put",
+   "thing": "counter",
+   "at": [
+    6.6,
+    0.37
+   ]
+  },
+  {
+   "do": "put",
+   "thing": "fridge",
+   "at": [
+    8.6,
+    0.4
+   ]
+  },
+  {
+   "do": "put",
+   "thing": "table",
+   "at": [
+    6.6,
+    1.75
+   ]
+  },
+  {
+   "do": "put",
+   "thing": "chair",
+   "at": [
+    5.65,
+    1.75
+   ],
+   "turn": 90
+  },
+  {
+   "do": "put",
+   "thing": "chair",
+   "at": [
+    7.55,
+    1.75
+   ],
+   "turn": -90
+  },
+  {
+   "do": "put",
+   "thing": "bed",
+   "at": [
+    0.85,
+    5.9
+   ]
+  },
+  {
+   "do": "put",
+   "thing": "wardrobe",
+   "at": [
+    2.95,
+    5.6
+   ],
+   "turn": -90
+  },
+  {
+   "do": "put",
+   "thing": "child bed",
+   "at": [
+    8.45,
+    5.95
+   ]
+  },
+  {
+   "do": "put",
+   "thing": "desk",
+   "at": [
+    6.0,
+    6.2
+   ],
+   "turn": 90
+  },
+  {
+   "do": "put",
+   "thing": "bath",
+   "at": [
+    4.45,
+    6.58
+   ]
+  },
+  {
+   "do": "put",
+   "thing": "basin",
+   "at": [
+    3.63,
+    5.0
+   ],
+   "turn": 90
+  },
+  {
+   "do": "scatter",
+   "name": "toys",
+   "things": [
+    "toy",
+    "book",
+    "ball"
+   ],
+   "count": 14,
+   "in": [
+    6.5,
+    7.8,
+    4.6,
+    6.7
+   ],
+   "seed": 4
+  }
+ ]
+}
