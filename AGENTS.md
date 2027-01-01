@@ -238,9 +238,11 @@ The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
     before that: `gh workflow run ci.yml --ref <branch>`.
   - **`docs.yml` is not one of the ten**, since it runs only when a document changes: read its result
     before merging. A job renamed in `ci.yml` must be renamed in the ruleset too, or nothing merges.
-  - **A local pass counts only without `SKIP`**: a fresh worktree has no meshes, and the simulator
-    tests then print `SKIP` and exit 0. `make build-robot ROBOT=lego` builds the LEGO ones. GitHub
-    fails on a skip.
+  - **A new worktree is set up with `make worktree-setup`**, never with a script of your own, and
+    `make worktree-check` says what is missing (the operator, 2027-01-01: one script left MuJoCo
+    out, and five drives in a row did not come up). Git holds no venvs, meshes or built mapper.
+  - **A local pass counts only without `SKIP`**: without the meshes the simulator tests print
+    `SKIP` and exit 0. GitHub fails on a skip.
   - **A page or timing test that fails on a loaded workstation** is run on GitHub, or on main's code
     beside yours under the same load, before anyone calls it load.
 - `make check-boundaries` after moving an import; it also fails a Mission Control test that

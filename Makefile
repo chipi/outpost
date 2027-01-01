@@ -73,6 +73,12 @@ help: ## Show this help (default target)
 
 # ---- Atomic ------------------------------------------------------------------
 
+.PHONY: worktree-setup worktree-check
+worktree-setup: ## Everything a fresh git worktree needs before anything runs in it: every project's venv from its lock, the LEGO robots' meshes, the built mapper (scripts/worktree.py); only what is missing
+	@$(PYTHON) scripts/worktree.py setup
+worktree-check: ## What of that is missing or out of date, read only, in seconds; DRIVE=<robot> only what a simulated drive of it starts
+	@$(PYTHON) scripts/worktree.py check $(if $(DRIVE),--drive $(DRIVE))
+
 .PHONY: sync-gate
 sync-gate: ## Create/refresh the NXT project's venv from its lock (uv)
 	@cd $(GATE_DIR) && uv sync --frozen --extra mujoco && echo "sync-gate PASS"
@@ -697,6 +703,8 @@ test-makefile: ## The Makefile's own plans: `make robots` falls back to build-ro
 	  || { cat $(TEST_TMP)/test_night_ab.log; echo "test-makefile FAIL: the night A/B script's order around the simulator lock"; exit 1; }
 	@$(PYTHON) scripts/test_folders.py >$(TEST_TMP)/test_folders.log 2>&1 \
 	  || { cat $(TEST_TMP)/test_folders.log; echo "test-makefile FAIL: folders.py's self-test (the lab's folders from the installation, ADR-0043)"; exit 1; }
+	@$(PYTHON) scripts/test_worktree.py >$(TEST_TMP)/test_worktree.log 2>&1 \
+	  || { cat $(TEST_TMP)/test_worktree.log; echo "test-makefile FAIL: worktree.py's self-test (what a fresh worktree is missing)"; exit 1; }
 	@$(PYTHON) scripts/test_ci_parts.py >$(TEST_TMP)/test_ci_parts.log 2>&1 \
 	  || { cat $(TEST_TMP)/test_ci_parts.log; echo "test-makefile FAIL: ci.yml does not run every test group of ci-fast and of the pages"; exit 1; }
 	@echo "test-makefile PASS"
