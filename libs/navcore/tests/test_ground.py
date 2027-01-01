@@ -213,7 +213,7 @@ for name, at in {"kitchen": (-3.25, 1.75), "living": (-1.85, -1.95), "corridor":
 def creeps(veto, known=lambda x, y: x < 1.0, missing=(), vyaw=0.0, start=(0.3, 0.0, 0.0)):
     """A robot told to go forward again and again by a plan that never changes. Where its middle ends."""
     told = []
-    nav = types.SimpleNamespace(fp=types.SimpleNamespace(radius_m=0.11), ring_m=0.15, loco=types.SimpleNamespace(cruise_mps=0.25, brake_mps2=1.0), record=lambda **e: told.append(e))
+    nav = types.SimpleNamespace(fp=types.SimpleNamespace(radius_m=0.11), ring_m=0.15, loco=types.SimpleNamespace(cruise_mps=0.25, brake_mps2=1.0), record=lambda **e: told.append(e), _applied=types.SimpleNamespace(vx=0.0), _following=None, move=lambda tw: None)
     at = [start]
     nav.localisation = types.SimpleNamespace(pose=lambda: at[0], rest=None)
     own = Minder(nav)
@@ -241,6 +241,33 @@ over = creeps(True, known=lambda x, y: True, missing=gap)[0]
 check("a gap in the floor narrower than what counts as seen round a seen place holds it all the same", over[0] <= 0.92, over)
 bend = creeps(True, known=lambda x, y: y < 0.3, vyaw=0.5)[0]
 check("a command that curves towards it is held by where the curve goes", bend[1] <= 0.3, bend)
+
+beside = [(0.5, 0.16)]                          # a known hole at the robot's side, nearer than the guard looks at unseen floor
+turned, _, by, _ = creeps(True, known=lambda x, y: True, missing=beside, start=(0.5, 0.0, math.pi / 2))
+check("turned on the spot towards a known hole 16 cm off, it does not go forward", abs(turned[1]) < 0.03, turned)
+off, _, _, _ = creeps(True, known=lambda x, y: True, missing=beside, start=(0.5, 0.0, -math.pi / 2))
+check("... and away from it it does", off[1] < -0.2, off)
+_, _, rolling, _ = creeps(False)
+rolling.nav.localisation = types.SimpleNamespace(pose=lambda: (0.78, 0.0, 0.0), rest=None)
+slow = rolling.forward(0.05, 0.0)
+rolling._held_at, rolling.nav._applied = None, types.SimpleNamespace(vx=0.25)
+check("told to go slowly while it still rolls fast, it is held from as far as it needs to stop", slow == 0.05 and rolling.forward(0.05, 0.0) == 0.0, slow)
+
+# the whole of it: held, a new plan with the place closed, and when that plan runs into the same floor the leg ends with the reason
+_, _, own, _ = creeps(False)
+clock, kept_time = types.SimpleNamespace(t=0.0), minder.time
+minder.time = types.SimpleNamespace(monotonic=lambda: clock.t)
+own.nav.localisation, own.nav._following = types.SimpleNamespace(pose=lambda: (0.85, 0.0, 0.0), rest=None), object()
+own.forward(0.17, 0.0)
+first, again, closed = own._held_too_long(), own.plan_again(), own.not_seen()
+check("held: a new plan is asked for once, with the floor it was held for closed", first is None and again and not own.plan_again() and any(abs(x - 1.1) < 0.1 and abs(y) < 0.12 for x, y in closed), closed[:3])
+for _ in range(25):
+    clock.t += 0.1
+    own.forward(0.17, 0.0)
+ended = own._held_too_long()
+check("... and held by the same floor for two seconds more, the leg ends and says why", ended == {"status": "refused", "why": "its camera has not seen the floor ahead"}, ended)
+check("... once: the next leg starts free of it", own._held_too_long() is None)
+minder.time = kept_time
 
 print("FAIL" if failures else "PASS", len(failures))
 sys.exit(1 if failures else 0)

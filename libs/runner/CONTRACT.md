@@ -745,7 +745,7 @@ three views in a row by its whole ring, and stops before its body would come ove
 has not seen: it keeps its body off such a place, and no more, until the camera has seen it. Where
 it was put down, floor nearer than its camera measures is taken as given. No command drives it
 forward over floor not seen, whatever plan or recovery it comes from (`floor_held`). Its tour ends
-with `no_frontier_left` when nothing is left to see or when six looks in a row added less than
+with `no_frontier_left` when nothing is left to see or when eight looks in a row added less than
 0.25 m²; a stand chosen three times without the map growing is given up (`stand_given_up`);
 `budget.minutes` ends it in any case. A robot whose views say nothing of the floor (a lidar alone)
 is not held to this, and nothing here keeps it from a stairwell.

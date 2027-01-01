@@ -70,6 +70,9 @@ class Ground:
         """An unseen place within `ring_m` of the robot is left out: it holds the robot (`unseen`), and as a thing to stay away from it would shut the robot in where it stands."""
         return [p for p in map(self._place, self._shut) if robot is None or math.dist(p, robot[:2]) > ring_m]
 
+    def is_missing(self, p: tuple) -> bool:
+        return bool(self._missing.get(self._cell(p), (0, 0, False))[2])
+
     def missing(self) -> int:
         return sum(e[2] for e in self._missing.values())
 
@@ -89,6 +92,17 @@ class Ground:
                         return q
         return None
 
+    def over(self, way: list) -> tuple | None:
+        """The first known hole the body would come over on this way, nearer than it is now: a way that leads off one it already stands beside is free."""
+        if not way:
+            return None
+        start, keep = way[0][:2], self.body_m + CELL_M / math.sqrt(2.0)      # the hole may reach to the corner of its cell
+        reach = keep + sum(math.dist(a[:2], b[:2]) for a, b in zip(way, way[1:]))
+        for q in (q for q in self.points() if math.dist(q, start) <= reach):
+            if min(math.dist(q, p[:2]) for p in way) < min(keep, math.dist(q, start) - 0.005):
+                return q
+        return None
+
     def shut(self, p: tuple, ring_m: float = 0.0) -> bool:
         """An unseen place on the way, and the unseen ones within `ring_m` of it, are to stay away from until their floor is seen: one place alone is a fence with gaps. False: it was one already."""
         q, r = self._cell(p), math.ceil(ring_m / CELL_M)
@@ -101,7 +115,7 @@ class Ground:
         if self._began is not None and math.dist(local, self._began) <= self.given_m + self.body_m:
             return True
         cx, cy = self._cell(p)
-        if self._missing.get((cx, cy), (0, 0, False))[2]:       # floor seen beside a hole does not make the hole floor
+        if self.is_missing(p):       # floor seen beside a hole does not make the hole floor
             return False
         r = round(NEXT_M / CELL_M)
         return (cx, cy) in self._stood or any((cx + dx, cy + dy) in self._floor for dx in range(-r, r + 1) for dy in range(-r, r + 1) if math.hypot(dx, dy) * CELL_M <= NEXT_M)

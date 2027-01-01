@@ -414,7 +414,7 @@ class Navigator:
             vx = self._own.forward(vx, tw.vyaw)
         eased = getattr(self.locomotion, "eased", None)
         vx = vx if eased is None else eased(vx, time.monotonic())
-        self._walking = tw.vx > 0.05
+        self._walking = tw.vx > 0.05 and vx > 0.0       # held by the floor check it stands
         lateral = bool(self.controller.lateral)
         vy = tw.vy if lateral else 0.0       # sideways reaches the walker only from a local controller with `lateral` on
         told.note("commanded", vx=vx, vyaw=tw.vyaw, vy=vy)

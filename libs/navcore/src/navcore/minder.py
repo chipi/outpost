@@ -13,11 +13,12 @@ import threading
 from navcore.clock import time
 from navcore.decision import decision
 from navcore.follow import Twist
-from navcore.ground import Ground, NEXT_M
+from navcore.ground import CELL_M, NEXT_M, Ground
 from navcore.near import Near
 
 NEAR_M = 1.5                # how far from the robot what the camera saw is remembered beside the map: past it the map has a second or two to draw it
 PLACE_S = 10.0              # how long a first place on its own map is waited for
+HELD_S = 2.0         # so long held although the plan was made again: the leg is over
 REACT_S = 0.4               # between two views of the camera: how long it drives on what the last one said
 SETTLE_S = 1.0              # after a stop or a turn: long enough for a new view to be answered
 TURNS = 8
@@ -30,7 +31,8 @@ class Minder:
         self.nav, self.near = nav, Near(NEAR_M)
         self.ground = Ground(nav.fp.radius_m)
         self._again = self._sees_floor = False
-        self._held_at: tuple | None = None      # the unseen place that holds its forward commands now
+        self._held_at: tuple | None = None      # the unseen place or the hole that holds its forward commands now
+        self._held_s = self._held_t = 0.0       # for how long, in commands that wanted forward
         self._levelled: tuple | None = None     # where the last view's tilt came from: told when it changes, and when a fit is refused
         self.field: dict | None = None      # what the sensor sees at once, as its views say: {fov_rad, near_m, far_m}
         self._view: dict | None = None
@@ -86,7 +88,7 @@ class Minder:
         self._busy, self.gave_up = True, None
         try:
             self._stand_if_due()
-            ended = self._no_place() or self._find_again()
+            ended = self._no_place() or self._find_again() or self._held_too_long()
             if ended is None:
                 self._floor_ahead()
             return ended
@@ -97,7 +99,7 @@ class Minder:
         return self.ground.points()
 
     def not_seen(self) -> list:
-        return self.ground.closed(self.nav.localisation.pose(), self.nav.ring_m)
+        return self.ground.closed(self.nav.localisation.pose(), self.nav.fp.radius_m + CELL_M / 2.0)
 
     def plan_again(self) -> bool:
         """Whether what is known of the floor changed since the last time this was asked."""
@@ -109,19 +111,40 @@ class Minder:
         that only asked for a new plan let the robot creep over the stairwell's edge, the plan being the same each time (2027-01-01). A place counts as seen when floor was seen within NEXT_M of it, so it looks that much farther than it needs to stop."""
         pose = self.nav.localisation.pose()
         if vx <= 0.0 or not self._sees_floor or pose is None:
-            self._held_at = None
             return vx
-        way, step = [tuple(pose[:2])], 0.02
+        way, step, now = [tuple(pose[:2])], 0.02, time.monotonic()
+        rolls = max(vx, getattr(self.nav._applied, "vx", 0.0))       # told to slow down, it still rolls as fast as it was last sent
         yaw = pose[2]
-        for _ in range(math.ceil((self._stop_m(vx) + NEXT_M) / step)):
+        for _ in range(math.ceil((self._stop_m(rolls) + NEXT_M) / step)):
             yaw += step * vyaw / vx
             way.append((way[-1][0] + step * math.cos(yaw), way[-1][1] + step * math.sin(yaw)))
-        at = self.ground.unseen(way, self.nav.ring_m)
-        if at is not None and self._held_at is None:
+        at = self.ground.over(way) or self.ground.unseen(way, self.nav.ring_m)
+        if at is None:
+            self._held_at, self._held_s = None, 0.0
+            return vx
+        if self._held_at is not None:
+            self._held_s += min(now - self._held_t, 0.5)
+        self._held_t = now
+        if self._held_at is None:
+            self._again = True                                      # the plan is made again with this place closed
+            if not self.ground.is_missing(at):
+                self.ground.shut(at, self.nav.fp.radius_m)
             self.nav.record(event="floor_held", pose=pose, at=[round(v, 3) for v in at],
                             decision=decision("floor_held", "its camera has not seen the floor this command would drive over: it turns or stands, and does not go forward", at=[round(v, 2) for v in at]))
         self._held_at = at
-        return vx if at is None else 0.0
+        return 0.0
+
+    def _held_too_long(self) -> dict | None:
+        """The plan was made again and the same floor still holds it: the leg ends with that, and the tour backs up, looks or goes elsewhere."""
+        if self.nav._following is None:             # a new leg starts with a new plan
+            self._held_at, self._held_s = None, 0.0
+        if self._held_s < HELD_S:
+            return None
+        at, self._held_at, self._held_s = self._held_at, None, 0.0
+        self.nav.move(Twist())
+        why = "a hole in the floor is in the way" if self.ground.is_missing(at) else "its camera has not seen the floor ahead"
+        self.nav.record(event="refused", pose=self.nav.localisation.pose(), why=why, decision=decision("refused", why, at=[round(v, 2) for v in at], held_s=HELD_S))
+        return {"status": "refused", "why": why}
 
     def _stop_m(self, v: float | None = None) -> float:
         """How far ahead of its middle the floor must have been seen for it to stop with its body still on floor it knows: its radius, what it drives before it knows, and its braking."""

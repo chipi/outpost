@@ -292,9 +292,9 @@ def go(x, y, yaw=0.3):
 
 
 n, told, ex = ends(lambda n, nav, k: go(1.0 + 0.3 * n, 1.2))
-check("looks that add nothing end the tour after six, with the reason", n == 7 and told[-1]["event"] == "no_frontier_left" and "added nothing" in told[-1]["reason"], (n, told[-1]))
+check("looks that add nothing end the tour after eight, with the reason", n == 9 and told[-1]["event"] == "no_frontier_left" and "added nothing" in told[-1]["reason"], (n, told[-1]))
 n, told, ex = ends(lambda n, nav, k: go(1.3, 1.2) if n % 2 else go(1.9, 1.2))
 given = [e for e in told if e["event"] == "stand_given_up"]
-check("one stand, or two in turn, chosen again and again: each is given up at its third time, said, and the tour ends", given and given[0]["times"] == 3 and n < 12 and told[-1]["event"] == "no_frontier_left"
+check("one stand, or two in turn, chosen again and again: each is given up at its third time, said, and the tour ends", given and given[0]["times"] == 3 and n < 16 and told[-1]["event"] == "no_frontier_left"
       and ex.struck[0][2] == home_explorer.GIVES_NOTHING, (n, [e["event"] for e in told]))
 finish("a robot on its own map")
