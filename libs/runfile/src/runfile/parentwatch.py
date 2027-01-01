@@ -40,7 +40,8 @@ def of_this_process() -> dict:
 def start_from_env(env=None, poll_s: float = POLL_S, grace_s: float = GRACE_S, getppid=os.getppid, kill=os.kill, die=os._exit, sleep=time.sleep):
     """Start the watch when `env` (default this process's) names a parent; the thread, or None when it does not. `getppid`, `kill`, `die` and `sleep` are for a test."""
     # popped from this process's own environment: a process it starts has another parent, and would end at once
-    raw, starter = (os.environ.pop(k, None) if env is None else env.get(k) for k in (ENV, STARTER_ENV))
+    raw = os.environ.pop(ENV, None) if env is None else env.get(ENV)
+    starter = os.environ.pop(STARTER_ENV, None) if env is None else env.get(STARTER_ENV)
     if raw:
         parent = int(raw)
         there = lambda: getppid() == parent                                        # noqa: E731
