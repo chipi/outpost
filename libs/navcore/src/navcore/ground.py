@@ -101,6 +101,8 @@ class Ground:
         if self._began is not None and math.dist(local, self._began) <= self.given_m + self.body_m:
             return True
         cx, cy = self._cell(p)
+        if self._missing.get((cx, cy), (0, 0, False))[2]:       # floor seen beside a hole does not make the hole floor
+            return False
         r = round(NEXT_M / CELL_M)
         return (cx, cy) in self._stood or any((cx + dx, cy + dy) in self._floor for dx in range(-r, r + 1) for dy in range(-r, r + 1) if math.hypot(dx, dy) * CELL_M <= NEXT_M)
 

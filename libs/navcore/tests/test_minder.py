@@ -266,4 +266,35 @@ ex = HomeExplorer(nav, Path(tempfile.mkdtemp(prefix="minder-")))
 ex._run(3.0)
 home_explorer.next_view = true_next
 check("a look made on arriving at a stand counts for the stand: it is not chosen again", len(asks) <= 3 and [e["event"] for e in ex.events][-1] == "no_frontier_left", (len(asks), [e["event"] for e in ex.events][-3:]))
+
+# ---- when a tour is over (the operator, 2027-01-01: it has to know when the mission is done) ----
+
+
+def ends(chooses, minutes=10.0):
+    """A tour whose chooser is given, and whose map never grows after the first look."""
+    nav = Nav()
+    nav.go_to = lambda at, timeout_s: {"status": "reached"}
+    nav.look = lambda: None
+    n = [0]
+
+    def choose(*a, **k):
+        n[0] += 1
+        return chooses(n[0], nav, k)
+    home_explorer.next_view = choose
+    ex = HomeExplorer(nav, Path(tempfile.mkdtemp(prefix="minder-")))
+    ex._run(minutes)
+    home_explorer.next_view = true_next
+    return n[0], [e for e in ex.events if e["event"] != "next_view"], ex
+
+
+def go(x, y, yaw=0.3):
+    return next_view.Next("go", (x, y, yaw), "a gap to look through", 0.5, 0.07, None, ())
+
+
+n, told, ex = ends(lambda n, nav, k: go(1.0 + 0.3 * n, 1.2))
+check("looks that add nothing end the tour after six, with the reason", n == 7 and told[-1]["event"] == "no_frontier_left" and "added nothing" in told[-1]["reason"], (n, told[-1]))
+n, told, ex = ends(lambda n, nav, k: go(1.3, 1.2) if n % 2 else go(1.9, 1.2))
+given = [e for e in told if e["event"] == "stand_given_up"]
+check("one stand, or two in turn, chosen again and again: each is given up at its third time, said, and the tour ends", given and given[0]["times"] == 3 and n < 12 and told[-1]["event"] == "no_frontier_left"
+      and ex.struck[0][2] == home_explorer.GIVES_NOTHING, (n, [e["event"] for e in told]))
 finish("a robot on its own map")

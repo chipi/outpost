@@ -11,6 +11,7 @@ from pathlib import Path
 
 from navcore import minder, recovery
 from navcore.grid import LETHAL_COST, CostGrid, plan
+from navcore.minder import Minder
 from navcore.ground import CELL_M, LOOKS, Ground
 from navcore.navigator import Navigator, off_unseen
 
@@ -204,6 +205,42 @@ for name, at in {"kitchen": (-3.25, 1.75), "living": (-1.85, -1.95), "corridor":
     near = min((math.dist(p, q) for p in way or [] for q in hole), default=math.inf)
     check(f"with the stairwell closed and the rings as the profile has them there is a way to the {name}, off the hole", bool(way) and near >= fp["lethal_m"], (len(way or []), round(near, 2)))
     check(f"and it crosses no lethal cell ({name})", all(costs.at(*costs.cell(*p)) < LETHAL_COST for p in way or []))
+
+
+# ---- what a command may do, whatever the plan (2027-01-01: a stop that only asked for a new plan got the same plan, and it crept over the stairwell's edge) ----
+
+
+def creeps(veto, known=lambda x, y: x < 1.0, missing=(), vyaw=0.0, start=(0.3, 0.0, 0.0)):
+    """A robot told to go forward again and again by a plan that never changes. Where its middle ends."""
+    told = []
+    nav = types.SimpleNamespace(fp=types.SimpleNamespace(radius_m=0.11), ring_m=0.15, loco=types.SimpleNamespace(cruise_mps=0.25, brake_mps2=1.0), record=lambda **e: told.append(e))
+    at = [start]
+    nav.localisation = types.SimpleNamespace(pose=lambda: at[0], rest=None)
+    own = Minder(nav)
+    own._sees_floor = True
+    floor = [(0.05 * i + 0.025, 0.05 * j + 0.025) for i in range(60) for j in range(-12, 12)]
+    for _ in range(3):
+        own.ground.take((0.0, 0.0, 0.0), [q for q in floor if known(*q)], list(missing))
+    for _ in range(200):
+        x, y, yaw = at[0]
+        vx = own.forward(0.17, vyaw) if veto else 0.17
+        yaw += vyaw * 0.1
+        at[0] = (x + vx * 0.1 * math.cos(yaw), y + vx * 0.1 * math.sin(yaw), yaw)
+    return at[0], told, own, floor
+
+
+free = creeps(False)[0]
+held, told, own, floor = creeps(True)
+check("told forward 200 times towards floor nobody saw, it goes no farther than its body still stands on seen floor", free[0] > 3.0 and 0.6 < held[0] <= 0.89, (free, held))
+check("... said once, not at every command", [e["event"] for e in told] == ["floor_held"], told)
+check("... it may still turn and go back", own.forward(0.0, 0.5) == 0.0 and own.forward(-0.1, 0.0) == -0.1)
+own.ground.take((0.0, 0.0, 0.0), floor, [])
+check("... and goes on once the floor is seen", own.forward(0.17, 0.0) == 0.17)
+gap = [(1.025, 0.05 * j + 0.025) for j in range(-12, 12)]
+over = creeps(True, known=lambda x, y: True, missing=gap)[0]
+check("a gap in the floor narrower than what counts as seen round a seen place holds it all the same", over[0] <= 0.92, over)
+bend = creeps(True, known=lambda x, y: y < 0.3, vyaw=0.5)[0]
+check("a command that curves towards it is held by where the curve goes", bend[1] <= 0.3, bend)
 
 print("FAIL" if failures else "PASS", len(failures))
 sys.exit(1 if failures else 0)

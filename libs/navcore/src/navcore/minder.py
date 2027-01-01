@@ -13,7 +13,7 @@ import threading
 from navcore.clock import time
 from navcore.decision import decision
 from navcore.follow import Twist
-from navcore.ground import Ground
+from navcore.ground import Ground, NEXT_M
 from navcore.near import Near
 
 NEAR_M = 1.5                # how far from the robot what the camera saw is remembered beside the map: past it the map has a second or two to draw it
@@ -30,6 +30,7 @@ class Minder:
         self.nav, self.near = nav, Near(NEAR_M)
         self.ground = Ground(nav.fp.radius_m)
         self._again = self._sees_floor = False
+        self._held_at: tuple | None = None      # the unseen place that holds its forward commands now
         self._levelled: tuple | None = None     # where the last view's tilt came from: told when it changes, and when a fit is refused
         self.field: dict | None = None      # what the sensor sees at once, as its views say: {fov_rad, near_m, far_m}
         self._view: dict | None = None
@@ -103,10 +104,29 @@ class Minder:
         again, self._again = self._again, False
         return again
 
-    def _stop_m(self) -> float:
+    def forward(self, vx: float, vyaw: float) -> float:
+        """The forward speed a command may have: none while the floor under the way it would drive was not seen. Every command passes here, whatever plan, creep or recovery it comes from: a stop
+        that only asked for a new plan let the robot creep over the stairwell's edge, the plan being the same each time (2027-01-01). A place counts as seen when floor was seen within NEXT_M of it, so it looks that much farther than it needs to stop."""
+        pose = self.nav.localisation.pose()
+        if vx <= 0.0 or not self._sees_floor or pose is None:
+            self._held_at = None
+            return vx
+        way, step = [tuple(pose[:2])], 0.02
+        yaw = pose[2]
+        for _ in range(math.ceil((self._stop_m(vx) + NEXT_M) / step)):
+            yaw += step * vyaw / vx
+            way.append((way[-1][0] + step * math.cos(yaw), way[-1][1] + step * math.sin(yaw)))
+        at = self.ground.unseen(way, self.nav.ring_m)
+        if at is not None and self._held_at is None:
+            self.nav.record(event="floor_held", pose=pose, at=[round(v, 3) for v in at],
+                            decision=decision("floor_held", "its camera has not seen the floor this command would drive over: it turns or stands, and does not go forward", at=[round(v, 2) for v in at]))
+        self._held_at = at
+        return vx if at is None else 0.0
+
+    def _stop_m(self, v: float | None = None) -> float:
         """How far ahead of its middle the floor must have been seen for it to stop with its body still on floor it knows: its radius, what it drives before it knows, and its braking."""
         loco = self.nav.loco
-        v, brake = loco.cruise_mps, getattr(loco, "brake_mps2", None)
+        v, brake = loco.cruise_mps if v is None else v, getattr(loco, "brake_mps2", None)
         return self.nav.fp.radius_m + v * REACT_S + (v * v / (2.0 * brake) if brake else 0.0)
 
     def _floor_ahead(self) -> None:

@@ -410,6 +410,8 @@ class Navigator:
         # `requested` and `local` are the follower's command and the local controller's, when that is not rules@1 (RFC-0025 section 3.7)
         self.sync_memory()
         vx =tw.vx if self.speed_cap is None else max(-self.speed_cap, min(self.speed_cap, tw.vx))
+        if self._own is not None:
+            vx = self._own.forward(vx, tw.vyaw)
         eased = getattr(self.locomotion, "eased", None)
         vx = vx if eased is None else eased(vx, time.monotonic())
         self._walking = tw.vx > 0.05
