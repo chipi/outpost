@@ -24,8 +24,8 @@ python3 $L DATA RUN --at 480 --view eye --out OUT         # also: three, 3d, cha
 ```
 
 - DATA is the folder that **holds** `runs/`. It is only read; the index goes in `--out`.
-- The script ends its server. `--keep` leaves it up for a person and prints its address and
-  process id.
+- The script ends its server. `--keep` leaves it up for a person, two hours unless you give
+  another number, and prints its address and process id.
 - Read the pictures with the Read tool. A picture nobody looked at is not evidence.
 
 ## Where a drive's recording is
@@ -37,7 +37,9 @@ python3 $L DATA RUN --at 480 --view eye --out OUT         # also: three, 3d, cha
 | `outpost-runner` batches, the duck's run folders | `run-analysis` indexes them for you |
 
 A test that makes a scratch stack deletes its data folder at the end: copy `data/runs` and
-`data/scenes` out first. "true position: NOT recorded" means you opened the wrong one of the two.
+`data/scenes` out first. "true position: NOT recorded" means you opened the wrong one of the two,
+or that the robot was a real one. The page can fail to open such a run (a page error about
+`map_to_world`): read its events instead, and say that the picture was not seen.
 
 ## What to look at, in this order
 
