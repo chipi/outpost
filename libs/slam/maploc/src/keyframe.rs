@@ -68,6 +68,9 @@ pub struct Keyframe {
     /// single wall seen through the 45° keyhole aliases onto every wall at the same range; the
     /// matcher's gates read this.
     pub span_rad: f64,
+    /// Directions of the straight walls its views saw, in its frame.
+    #[serde(default)]
+    pub walls: Vec<f64>,
 }
 
 impl Keyframe {
@@ -132,6 +135,7 @@ pub struct KeyframeBuilder {
     t_end_ns: u64,
     n_frames: u32,
     cells: HashMap<(i32, i32), Cell>,
+    walls: Vec<f64>,
 }
 
 impl KeyframeBuilder {
@@ -144,6 +148,7 @@ impl KeyframeBuilder {
             t_end_ns: t_ns,
             n_frames: 0,
             cells: HashMap::new(),
+            walls: Vec::new(),
         }
     }
 
@@ -214,6 +219,11 @@ impl KeyframeBuilder {
         }
     }
 
+    /// The walls its views saw, in the odometry frame.
+    pub fn set_walls(&mut self, walls: Vec<f64>) {
+        self.walls = walls.into_iter().map(|a| a - self.odom.yaw).collect();
+    }
+
     /// Close the stop. `None` when it was too short to be a look around.
     pub fn finish(self, id: u32) -> Option<Keyframe> {
         if self.n_frames < self.cfg.min_frames {
@@ -263,6 +273,7 @@ impl KeyframeBuilder {
             free,
             n_frames: self.n_frames,
             span_rad,
+            walls: self.walls,
         })
     }
 }

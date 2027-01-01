@@ -240,6 +240,7 @@ mod tests {
             free,
             n_frames: 20,
             span_rad: 0.0,
+            walls: Vec::new(),
         }
     }
 

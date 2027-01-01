@@ -31,3 +31,4 @@ pub mod matcher;
 pub mod project;
 pub mod se2;
 pub mod sim;
+pub mod walls;

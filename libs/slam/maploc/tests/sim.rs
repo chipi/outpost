@@ -106,6 +106,36 @@ fn count(events: &[Event], f: impl Fn(&Event) -> bool) -> usize {
     events.iter().filter(|e| f(e)).count()
 }
 
+/// The largest heading error at the end of each step of two laps, degrees, for a robot that counts its turns 1 % wrong and does not know it.
+fn worst_heading(walls: bool) -> f64 {
+    let mut cfg = config();
+    cfg.odometry.yaw_per_rad = 0.01;
+    cfg.odometry.yaw_per_m = 0.0;
+    cfg.odometry.yaw_per_s = 0.0;
+    if !walls {
+        cfg.walls.least_m = f64::INFINITY;
+    }
+    let mut robot = start();
+    robot.drift = Drift { yaw_scale: 0.01, ..Drift::NONE };
+    let mut r = run(Mapper::new(cfg), robot, &[]);
+    let mut worst = 0.0f64;
+    let mut steps = lap();
+    steps.extend(lap());
+    for s in steps {
+        drive(&mut r, &[s]);
+        let (_, a) = err(r.mapper.pose().expect("it has a place"), truth_in_map(&r));
+        worst = worst.max(a.abs());
+    }
+    worst
+}
+
+#[test]
+fn walls_hold_the_heading_of_a_robot_that_counts_its_turns_wrong() {
+    let (with, without) = (worst_heading(true), worst_heading(false));
+    eprintln!("largest heading error {with:.2}°, without the walls {without:.2}°");
+    assert!(with < 0.6 * without, "{with:.2} against {without:.2}");
+}
+
 #[test]
 fn tracking_beats_odometry_over_two_laps() {
     let mut steps = lap();

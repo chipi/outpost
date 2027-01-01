@@ -35,6 +35,8 @@ pub enum EdgeKind {
     Match,
     /// A keyframe matched against a part of the map the robot left long ago.
     Loop,
+    /// Two keyframes that saw a wall run the same way: their headings only.
+    Wall,
     /// A keyframe placed by relocalization after the robot lost its place.
     Relocalize,
 }

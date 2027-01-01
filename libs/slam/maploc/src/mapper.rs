@@ -44,6 +44,7 @@ use crate::keyframe::{Keyframe, KeyframeBuilder, KeyframeConfig};
 use crate::matcher::{MatchConfig, MatchResult, Window, match_local, match_wide};
 use crate::project::{ProjectConfig, Projector};
 use crate::se2::{Pose2, wrap};
+use crate::walls::{Seen, WallConfig, half_turn, straight, ties};
 
 /// When a keyframe closes and the next opens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,6 +61,7 @@ pub enum KeyframePolicy {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct MapperConfig {
+    pub walls: WallConfig,
     pub project: ProjectConfig,
     pub keyframe: KeyframeConfig,
     pub field: FieldConfig,
@@ -155,6 +157,7 @@ pub struct MapperConfig {
 impl Default for MapperConfig {
     fn default() -> Self {
         Self {
+            walls: WallConfig::default(),
             project: ProjectConfig::default(),
             keyframe: KeyframeConfig::default(),
             field: FieldConfig::default(),
@@ -367,6 +370,8 @@ fn contradicts(cfg: &MapperConfig, m: &MatchResult) -> bool {
 }
 
 pub struct Mapper {
+    /// Walls the open keyframe's views saw, in the odometry frame.
+    seen: Seen,
     cfg: MapperConfig,
     projector: Projector,
     history: History,
@@ -421,6 +426,7 @@ pub struct Mapper {
 impl Mapper {
     pub fn new(cfg: MapperConfig) -> Self {
         Self {
+            seen: Seen::default(),
             projector: Projector::new(cfg.project.clone()),
             cfg,
             history: History::default(),
@@ -684,6 +690,9 @@ impl Mapper {
                         continue;
                     }
                     b.add(&self.projector.project(&v, pose));
+                    if let Some((dir, len)) = straight(&self.cfg.walls, &v.points) {
+                        self.seen.add(&self.cfg.walls, pose.yaw + dir, len);
+                    }
                 }
             }
         }
@@ -700,9 +709,10 @@ impl Mapper {
     }
 
     fn close(&mut self) {
-        let Some(b) = self.builder.take() else {
+        let Some(mut b) = self.builder.take() else {
             return;
         };
+        b.set_walls(std::mem::take(&mut self.seen).walls(&self.cfg.walls));
         let frames = b.n_frames();
         match b.finish(self.keyframes.len() as u32) {
             Some(kf) => self.place(kf),
@@ -958,6 +968,7 @@ impl Mapper {
         self.link(node);
         self.chain = Some(node);
 
+        self.tie_walls(node);
         if let (true, Some((m, _))) = (good, m.as_ref()) {
             let r = local[0];
             let z = self.graph.nodes[r].between(m.pose);
@@ -1275,6 +1286,34 @@ impl Mapper {
         }
         self.repair_components();
         self.graph.optimize_only(&self.cfg.graph, |i| i >= first);
+    }
+
+    /// Tie the heading of `node` to those of earlier keyframes that saw a wall run the way one of its own does.
+    fn tie_walls(&mut self, node: usize) {
+        let yaw = |i: usize| self.graph.nodes[i].yaw;
+        let mut edges = Vec::new();
+        for &a in &self.keyframes[node].walls {
+            let before: Vec<(usize, f64)> = (0..node)
+                .filter(|&i| self.island[i] == self.island[node])
+                .flat_map(|i| self.keyframes[i].walls.iter().map(move |&b| (i, b)))
+                .collect();
+            let off: Vec<f64> = before.iter().map(|&(i, b)| half_turn(yaw(i) + b - yaw(node) - a)).collect();
+            for (i, b) in ties(&self.cfg.walls, &off).into_iter().map(|k| before[k]) {
+                let now = self.graph.nodes[i].between(self.graph.nodes[node]);
+                let mut info = [[0.0; 3]; 3];
+                info[2][2] = self.cfg.walls.sigma_rad.powi(-2);
+                edges.push(Edge {
+                    from: i,
+                    to: node,
+                    z: Pose2::new(now.x, now.y, now.yaw + half_turn(b - a - now.yaw)),
+                    info,
+                    kind: EdgeKind::Wall,
+                });
+            }
+        }
+        for e in edges {
+            self.graph.add_edge(e);
+        }
     }
 
     /// Chain a new node to the last one by odometry, if the chain is unbroken.
