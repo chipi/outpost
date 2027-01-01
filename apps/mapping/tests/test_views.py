@@ -24,6 +24,13 @@ check("a bare answer takes the profile's sigma and origin, its sensor's id, and 
 v = to_view(view_answer(7, [(1.0, 0.0, 0.3)], free=[[3.0, 1.0]], origin=[0.1, 0.0, 0.25], sigma_m=0.02, sensor="depth"), NONE)
 check("an answer's own sigma_m, origin, sensor and free are used, with no profile sensor at all; a point's own z is kept; a free end gets the origin's height",
       (v.sensor, v.sigma_m, v.origin, v.points, v.free) == ("depth", 0.02, (0.1, 0.0, 0.25), [(1.0, 0.0, 0.3)], [(3.0, 1.0, 0.25)]), v)
+for name, bad in (("sigma_m", "wide"), ("sigma_m", float("nan")), ("origin", [0.0, "x", 0.2]), ("origin", [0.0, None, 0.2])):
+    try:
+        to_view(view_answer(1, **{name: bad}), STAND_IN)
+        said = None
+    except Exception as exc:                                        # noqa: BLE001 - which one it is, is the check
+        said = exc
+    check(f"{name} {bad!r} is refused by name, not an error that ends the asking", isinstance(said, ViewRefused) and name in str(said), repr(said))
 check("an answer's sigma_m beats the profile's", to_view(view_answer(1, sigma_m=0.05), STAND_IN).sigma_m == 0.05)
 check("a view with no points is a view (a blank wall at range)", to_view(view_answer(1, []), STAND_IN).points == [])
 

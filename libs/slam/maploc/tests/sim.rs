@@ -348,3 +348,22 @@ fn a_robot_that_lost_itself_is_looked_for_only_where_its_wheels_can_have_taken_i
     eprintln!("with the reach opened wide: searched {reach:.1} m, relocalized: {:?}", relocalized_after(&w.events));
     assert!(reach > 5.0, "the scene cannot show the fault");
 }
+
+#[test]
+fn a_robot_lost_with_almost_nothing_mapped_begins_again_under_a_new_map_number() {
+    // Carried away after its first places: too little is mapped to search, so the map is begun again. Who holds places of the
+    // old map must be told, by the event and by the number.
+    for few in 1..8 {
+        let mut r = run(Mapper::new(config()), start(), &lap()[..few]);
+        let to = Pose2::new(2.6, 1.0, 2.2);
+        drive(&mut r, &[Step::Carry { to }]);
+        drive(&mut r, &wander([to.x, to.y]));
+        let again = count(&r.events, |e| matches!(e, Event::MapRestarted { .. }));
+        if again > 0 {
+            let right = count(&r.events, |e| matches!(e, Event::PutRight { .. }));
+            assert_eq!(r.mapper.map_version() as usize, right + again, "{right} times put right, {again} times begun again");
+            return;
+        }
+    }
+    panic!("no scene in which it begins again");
+}

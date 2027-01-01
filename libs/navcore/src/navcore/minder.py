@@ -30,7 +30,7 @@ class Minder:
     def __init__(self, nav):
         self.nav, self.near = nav, Near(NEAR_M)
         self.ground = Ground(nav.fp.radius_m)
-        self._again = self._sees_floor = False
+        self._again = self._sees_floor = self._new_map = False
         self._held_at: tuple | None = None      # the unseen place or the hole that holds its forward commands now
         self._held_s = self._held_t = 0.0       # for how long, in commands that wanted forward
         self._levelled: tuple | None = None     # where the last view's tilt came from: told when it changes, and when a fit is refused
@@ -73,6 +73,17 @@ class Minder:
             lost = set(gone)
             self.nav._keep_blocked([b for b in self.nav.blocked if b not in lost])
 
+    def placed(self) -> None:
+        """A fix was taken: what is known of the floor lies as the map lies now."""
+        loc = self.nav.localisation
+        if loc.begun_again:
+            self.ground.begin_again(loc.pose())
+            self._new_map = self._again = True
+            self.nav.record(event="own_map_begun_again", pose=loc.pose(), places=self.ground.missing(),
+                            decision=decision("own_map_begun_again", "the map was begun again: of what it knew of the floor the holes stay, where they lie from the robot", places=self.ground.missing()))
+        if self.ground.lie(loc.stands):
+            self._again = True
+
     def _pose_at(self, t_ns: int) -> tuple | None:
         held = list(self.nav.loc._odom)
         for (t0, a), (t1, b) in zip(reversed(held[:-1]), reversed(held[1:])):
@@ -88,7 +99,7 @@ class Minder:
         self._busy, self.gave_up = True, None
         try:
             self._stand_if_due()
-            ended = self._no_place() or self._find_again() or self._held_too_long()
+            ended = self._no_place() or self._find_again() or self._other_map() or self._held_too_long()
             if ended is None:
                 self._floor_ahead()
             return ended
@@ -214,6 +225,14 @@ class Minder:
             if not loc.lost or self.nav.abort:
                 return None
         return self._end(f"{why}, and a look all round did not help")
+
+    def _other_map(self) -> dict | None:
+        """The place it drives to was one of the map before: the same numbers on this one are somewhere else."""
+        if not self._new_map:
+            return None
+        self._new_map = False
+        self.nav.move(Twist())
+        return {"status": "failed", "why": "it lost its place and began a new map: where it was going is not on it"}
 
     def _end(self, why: str) -> dict:
         self.gave_up = f"it does not know where it is: {why}"

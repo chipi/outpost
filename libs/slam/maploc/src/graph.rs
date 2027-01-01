@@ -12,7 +12,7 @@
 //! oldest neighbour: a closure from node 300 to node 5 makes row 300 dense from column 5, and no
 //! other row grows. Every match to an old keyframe is such a row, though, and a robot pacing one
 //! room makes one at nearly every stop: the whole-graph solve grows with the square of the map
-//! (measured, `tests/scale.rs`). So a stop solves only its newest keyframes
+//! (measured). So a stop solves only its newest keyframes
 //! ([`Graph::optimize_only`]), and the whole graph is solved when something spans it. Scan-match and loop edges go through a
 //! Cauchy kernel, so one wrong closure bends instead of folding the map; edges whose residual
 //! stays wild after optimization are reported for removal.

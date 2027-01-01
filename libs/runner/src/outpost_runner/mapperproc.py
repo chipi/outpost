@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 
 from outpost_runner.rpc import Rpc
+from runfile.parentwatch import STARTER_ENV, of_this_process
 
 REPO = Path(__file__).resolve().parents[4]
 PROGRAM = REPO / "apps" / "mapping" / ".venv" / "bin" / "outpost-mapping"
@@ -30,9 +31,10 @@ class MapperRefused(RuntimeError):
 
 
 def command(profile, variant: str, robot_socket, view_socket, socket, sensor: str | None = None, keep=None) -> list:
-    """The program's command line, with only what the process needs: the profile, the two sockets it reads, the one it serves, and the mapper's command."""
+    """The program's command line, with only what the process needs: the profile, the two sockets it reads, the one it serves, the mapper's command, and this process's pid and start time: it ends when
+    this one does, a referee that is killed stops nothing."""
     return [str(PROGRAM), "serve", "--profile", str(profile), "--variant", variant, "--robot-socket", str(robot_socket), "--view-socket", str(view_socket), "--socket", str(socket),
-            *(["--sensor", sensor] if sensor else []), *(["--keep", str(keep)] if keep else []), "--mapper", str(MAPPER)]
+            *(["--ends-with", mine] if (mine := of_this_process().get(STARTER_ENV)) else []), *(["--sensor", sensor] if sensor else []), *(["--keep", str(keep)] if keep else []), "--mapper", str(MAPPER)]
 
 
 def checksum(path: Path) -> str | None:

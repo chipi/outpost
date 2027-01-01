@@ -350,11 +350,13 @@ pub struct WideResult {
 pub const WIDE_SEPARATION_M: f64 = 0.25;
 pub const WIDE_SEPARATION_RAD: f64 = 0.17;
 
-/// Coarse-to-fine search over a window too large to score exhaustively.
+/// Coarse-to-fine search over a window too large to score exhaustively. A second place whose score comes within `rival` of
+/// the best (as `margin` counts it) is looked for too: one left out would make a doubtful answer look certain.
 pub fn match_wide(
     field: &Field,
     kf: &Keyframe,
     win: Window,
+    rival: f64,
     cfg: &MatchConfig,
 ) -> Option<WideResult> {
     const POOL: isize = 4;
@@ -363,6 +365,9 @@ pub fn match_wide(
     if pts.occ.is_empty() {
         return None;
     }
+    let distinct = |a: Pose2, b: Pose2| {
+        a.dist(b) > WIDE_SEPARATION_M || wrap(a.yaw - b.yaw).abs() > WIDE_SEPARATION_RAD
+    };
     let pooled = field.pooled(POOL as usize);
     let n = (win.half_xy / (field.res * POOL as f64)).ceil().max(1.0) as isize;
     let coarse = score_grid(
@@ -386,11 +391,12 @@ pub fn match_wide(
     let mut refined: Vec<(f64, MatchResult)> = Vec::new();
     let mut best_fine = f64::NEG_INFINITY;
     for &k in order.iter() {
-        if refined.len() >= REFINE || coarse.scores[k] < best_fine {
-            // The pooled score bounds the block from above: once it falls below the best
-            // refined score, no remaining block can win.
+        // The pooled score bounds the block from above: once it falls this far below the best refined score, no remaining
+        // block can win or come near enough to make the answer doubtful.
+        if coarse.scores[k] < best_fine - rival * cfg.temperature || refined.len() >= 2 * REFINE {
             break;
         }
+        let settled = refined.len() >= REFINE || coarse.scores[k] < best_fine;
         let yaw_i = k / (side * side);
         let r = k % (side * side);
         let dj = (r / side) as isize - n;
@@ -407,6 +413,10 @@ pub fn match_wide(
             .iter()
             .any(|(_, m)| m.pose.dist(c) < 0.5 * s && wrap(m.pose.yaw - c.yaw).abs() < win.step_yaw)
         {
+            continue;
+        }
+        // The best is found; what is left to find is a rival, and a place beside the best is none.
+        if settled && refined.iter().max_by(|a, b| a.0.total_cmp(&b.0)).is_some_and(|(_, m)| !distinct(m.pose, c)) {
             continue;
         }
         let fine_win = Window {
@@ -455,9 +465,6 @@ pub fn match_wide(
         )
     };
     let local = around(best.pose).filter(|m| win.reaches(m.pose, field.res)).unwrap_or(best.clone());
-    let distinct = |a: Pose2, b: Pose2| {
-        a.dist(b) > WIDE_SEPARATION_M || wrap(a.yaw - b.yaw).abs() > WIDE_SEPARATION_RAD
-    };
     let mut rivals: Vec<(f64, MatchResult)> = Vec::new();
     let mut taken = vec![best.pose];
     for (t, m) in refined.iter().skip(1) {
@@ -550,6 +557,34 @@ mod tests {
     }
 
     #[test]
+    fn a_second_place_nearly_as_good_is_not_called_none() {
+        // The same corner twice, 1.5 m apart, the second missing more and more of its wall: the first wins. While the second's
+        // own score is within the margin, the answer must say so. A search that stopped at what can still win did not look.
+        let first = kf(corner());
+        let mut near = 0;
+        for cut in 0..40 {
+            let second = kf(corner().into_iter().filter(|c| c[1] >= -32 + cut).collect());
+            let at = Pose2::new(0.0, 1.5, 0.0);
+            let field =
+                Field::build(&FieldConfig::default(), &[(Pose2::IDENTITY, &first), (at, &second)], 0.5).unwrap();
+            let cfg = MatchConfig::default();
+            let win = |center, half_xy, half_yaw, step: f64| Window { center, half_xy, half_yaw, step_yaw: step.to_radians() };
+            let score = |p| {
+                let m = match_local(&field, &first, win(p, 0.1, 0.04, 0.5), &cfg).unwrap();
+                m.mean_ll * m.n_points as f64
+            };
+            let truly = (score(Pose2::IDENTITY) - score(at)) / cfg.temperature;
+            let w = match_wide(&field, &first, win(Pose2::new(0.0, 0.7, 0.0), 1.5, 0.3, 2.0), 3.0, &cfg).unwrap();
+            if truly < 3.0 {
+                near += 1;
+                // (It samples headings half a degree apart, worth about one in the margin.)
+                assert!(w.margin < truly + 1.5, "{cut} cells short: the second is {truly:.2} behind, said {:.2}", w.margin);
+            }
+        }
+        assert!(near > 3, "the scene cannot show the fault");
+    }
+
+    #[test]
     fn eigen_reconstructs() {
         let m = [[4.0, 1.0, 0.5], [1.0, 3.0, 0.2], [0.5, 0.2, 1.0]];
         let (l, v) = eigen_sym3(m);
@@ -573,7 +608,7 @@ mod tests {
                 half_yaw: 6f64.to_radians(),
                 step_yaw: 2f64.to_radians(),
             };
-            if let Some(w) = match_wide(&field, &map, win, &MatchConfig::default()) {
+            if let Some(w) = match_wide(&field, &map, win, 3.0, &MatchConfig::default()) {
                 for p in std::iter::once(&w.best).chain(w.rivals.iter().map(|(_, r)| r)) {
                     assert!((p.pose.x - off).abs() <= 0.3 + field.res + 1e-9, "{off}: answered {}", p.pose.x);
                 }
@@ -657,6 +692,7 @@ mod tests {
                 half_yaw: std::f64::consts::PI,
                 step_yaw: 2f64.to_radians(),
             },
+            3.0,
             &MatchConfig::default(),
         )
         .unwrap();
@@ -679,6 +715,7 @@ mod tests {
                 half_yaw: 0.5,
                 step_yaw: 2f64.to_radians(),
             },
+            3.0,
             &MatchConfig::default(),
         )
         .unwrap();

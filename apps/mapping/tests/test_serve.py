@@ -2,12 +2,16 @@
 mapper, what it answers on its socket, what it refuses at start by name, and what it says when the mapper ends, hangs or says lost. No simulator, no render, no real mapper (test_real_mapper.py has the Rust one).
 Run: cd apps/mapping && uv run --frozen python tests/test_serve.py"""
 
+import os
 import shutil
+import signal
+import subprocess
 import sys
 import time
 
 from outpost_mapping import cli, feeds
 from rig import PROGRAM, STANDIN, T0, Checks, Program, RobotServer, ViewServer, jsonrpc, mapper_log, scratch, state, view_answer, wait_for, write_profile
+from runfile import parentwatch
 from slam.line import Moved, Start, View, from_line
 
 check = Checks("MAPPING SERVE")
@@ -234,6 +238,23 @@ check("a mapper that is not there: exit 2, naming it", code == 2 and "/nonexiste
 absent = Program(tmp, profile, tmp / "no-robot.sock", view, [*MAPPER, str(tmp / "l.log")], ("--sensor", "lidar"), name="l")
 code = absent.exit_code()
 check("a robot socket that is not there: exit 2, naming it", code == 2 and "no-robot.sock" in absent.err(), (code, absent.err()))
+robot.close(), view.close()
+
+# ---- the one that started it is killed --------------------------------------------------------------------------------------------------
+robot, view = RobotServer(tmp / "m-r.sock"), ViewServer(tmp / "m-v.sock")
+START = """import subprocess, sys, time
+from runfile import parentwatch
+p = subprocess.Popen([*sys.argv[1:3], "--ends-with", parentwatch.of_this_process()[parentwatch.STARTER_ENV], *sys.argv[3:]], start_new_session=True)
+print(p.pid, flush=True); time.sleep(120)"""
+starter = subprocess.Popen([sys.executable, "-c", START, str(PROGRAM), "serve", "--profile", str(profile), "--robot-socket", str(robot.path), "--view-socket", str(view.path), "--socket", str(tmp / "m.sock"),
+                            "--sensor", "lidar", "--mapper", *MAPPER, str(tmp / "m.log")], stdout=subprocess.PIPE, text=True)
+pid = int(starter.stdout.readline())
+up = wait_for((tmp / "m.sock").exists)
+mapper_up = parentwatch.started_at(pid) is not None
+starter.kill(), starter.wait()
+check("started by one that is killed, it ends by itself", up and mapper_up and wait_for(lambda: parentwatch.started_at(pid) is None, 15), (up, mapper_up))
+if parentwatch.started_at(pid) is not None:
+    os.kill(pid, signal.SIGKILL)
 robot.close(), view.close()
 
 for p in programs:

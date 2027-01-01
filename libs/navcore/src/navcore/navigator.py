@@ -470,6 +470,8 @@ class Navigator:
         if not taken:
             return False
         self.sync_memory()
+        if self._own is not None:
+            self._own.placed()
         self._watch_frames()
         self._watch_fix()
         return True
@@ -507,11 +509,11 @@ class Navigator:
         """The belief's frame moved (a fix taken after a jump, a landmarks' nudge): everything the navigator placed with the
         belief moves with it (move_memory). Called from the navigator's own thread, before it uses the memory. Not on a known map, nor on
         one the robot draws itself: there the belief is put right on the map, each thing was placed on it with the best pose of its moment, and moving them all
-        by every small correction only adds the corrections up."""
+        by every small correction only adds the corrections up (what it knows of the floor goes with the map: navcore.ground). On a map begun again everything moves: it is another frame."""
         if not self.frames_on:
             return
         d = self.loc.memory_delta()
-        if d is not None and not self._map_stands():
+        if d is not None and (not self._map_stands() or getattr(self.localisation, "begun_again", False)):
             self.move_memory(d)
 
     def move_memory(self, d: tuple) -> None:

@@ -34,6 +34,7 @@ class Mapping:
         self._work: queue.Queue = queue.Queue(WORK)
         self._lock = threading.Lock()
         self._answer: Answer | None = None
+        self._stands: list = []
         self._gone: str | None = None
         self._first_odom_ns = self._odom_ns = None
         self._heard_ns = None           # the newest odometry the robot sent, whether the worker got to it or not: how old an answer is
@@ -41,7 +42,7 @@ class Mapping:
         self._last_view_ns = -1
         self.counts = {"views": 0, "moved": 0, "refused": 0, "dropped": 0}
         self.refused_last: str | None = None
-        self.events = {"recognised": 0, "put_right": 0, "held": 0, "lost": 0, "found": 0}
+        self.events = {"recognised": 0, "put_right": 0, "held": 0, "lost": 0, "found": 0, "restarted": 0}
         self._stopped = False
         try:
             mapper.start(start)
@@ -134,6 +135,7 @@ class Mapping:
             self._last_view_ns = v.t_ns
             with self._lock:
                 self._answer = a
+                self._stands = self._stands if a.stands is None else a.stands
                 self.counts["views"] += 1
                 for e in a.events:
                     self.events[e["what"]] += 1
@@ -160,7 +162,7 @@ class Mapping:
             else:
                 x, y, yaw = a.pose
                 state = {"pose": {"x": x, "y": y, "yaw": yaw}, "t_ns": a.t_ns, "state": a.state, "spread": a.spread}
-            return {"state": state, "map": a.map if a else 0, "events": dict(self.events), "counts": dict(self.counts),
+            return {"state": state, "map": a.map if a else 0, "stands": self._stands, "events": dict(self.events), "counts": dict(self.counts),
                     "mapper": {"command": self.command, "ended": gone}}
 
     def grid(self) -> dict:

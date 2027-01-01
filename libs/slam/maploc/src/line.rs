@@ -11,10 +11,13 @@ use serde_json::{Value, json};
 use crate::grid::Cell;
 use crate::input::{Sample, View};
 use crate::mapper::{Event, Mapper, MapperConfig, SESSION_VERSION, Session};
-use crate::se2::Pose2;
+use crate::se2::{Pose2, wrap};
 
 pub const VERSION: u64 = 1;
 const NAME: &str = "maploc";
+/// A keyframe that moved less than this lies where it was told to.
+const STAND_M: f64 = 0.002;
+const STAND_RAD: f64 = 0.001;
 
 #[derive(Debug, Deserialize)]
 struct Start {
@@ -50,6 +53,8 @@ pub struct Line {
     first: Option<Pose2>,
     events: Vec<Value>,
     t_ns: u64,
+    /// The keyframes' places as last told: told again when one is new, gone or moved.
+    told: Vec<(u64, Pose2)>,
 }
 
 impl Default for Line {
@@ -70,6 +75,7 @@ impl Line {
             first: None,
             events: Vec::new(),
             t_ns: 0,
+            told: Vec::new(),
         }
     }
 
@@ -129,7 +135,24 @@ impl Line {
             }
         });
         self.first = None;
+        self.told.clear();
         Ok(())
+    }
+
+    /// The map's keyframes, each by the time it began, when they are not the ones told last. A solve of the newest few
+    /// moves them without a new map number, so their places themselves are compared.
+    fn stands(&mut self) -> Option<Value> {
+        let now: Vec<(u64, Pose2)> = self.mapper.as_ref()?.map_keyframes().map(|(p, k)| (k.t_start_ns, p)).collect();
+        let same = now.len() == self.told.len()
+            && now.iter().zip(&self.told).all(|(a, b)| {
+                a.0 == b.0 && a.1.dist(b.1) < STAND_M && wrap(a.1.yaw - b.1.yaw).abs() < STAND_RAD
+            });
+        if same {
+            return None;
+        }
+        let said = now.iter().map(|(t, p)| json!([t, p.x, p.y, p.yaw])).collect();
+        self.told = now;
+        Some(said)
     }
 
     fn collect(&mut self) {
@@ -149,6 +172,9 @@ impl Line {
                 Event::Relocalized { pose: p, .. } => {
                     self.events.push(json!({"what": "found", "at": pose(p)}));
                 }
+                Event::MapRestarted { .. } => {
+                    self.events.push(json!({"what": "restarted", "map": m.map_version()}));
+                }
                 _ => {}
             }
         }
@@ -164,18 +190,19 @@ impl Line {
         m.on_view(v);
         let p = m.pose_at(t_ns).ok_or("a view came before any movement")?;
         let spread = m.spread();
-        let sigma = spread[0][0].sqrt();
+        let sigma = spread[0][0].max(spread[1][1]).sqrt();
         let state = if m.lost().is_some() {
             "lost"
-        } else if sigma > m.config().unsure_sigma_m {
+        } else if sigma > m.config().unsure_sigma_m || spread[2][2].sqrt() > m.config().unsure_sigma_rad {
             "unsure"
         } else {
             "ok"
         };
         let map = m.map_version();
         self.collect();
+        let stands = self.stands();
         Ok(json!({
-            "is": "answer", "t_ns": t_ns, "pose": pose(p), "spread": spread, "state": state,
+            "is": "answer", "stands": stands, "t_ns": t_ns, "pose": pose(p), "spread": spread, "state": state,
             "map": map, "events": std::mem::take(&mut self.events),
         }))
     }

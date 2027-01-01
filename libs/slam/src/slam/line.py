@@ -14,7 +14,7 @@ from typing import Protocol
 
 VERSION = 1
 STATES = ("ok", "unsure", "lost")
-EVENTS = ("recognised", "put_right", "held", "lost", "found")
+EVENTS = ("recognised", "put_right", "held", "lost", "found", "restarted")
 WALL, FREE, UNSEEN = "#", ".", "?"
 
 
@@ -63,13 +63,17 @@ class Ask:
 @dataclass(frozen=True)
 class Answer:
     """Where the robot is, as known when the view was taken in. `spread` is the covariance of x, y and yaw. `map` counts up each
-    time the whole map was put right, so that who keeps a spot of an earlier map knows to ask again."""
+    time the whole map was put right or begun again, so that who keeps a spot of an earlier map knows to ask again. A map begun again (the event
+    `restarted`) is another map in a frame of its own: no spot of the one before is on it.
+    `stands` are the places the map was drawn from, each [t_ns, x, y, yaw] and named by its time, as they lie with this pose; None when none is new, gone or moved since
+    they were last said. What was seen near one moves with it. A mapper that keeps none says nothing."""
     t_ns: int
     pose: tuple[float, float, float]
     spread: list[list[float]]
     state: str
     map: int
     events: list[dict] = field(default_factory=list)
+    stands: list[list] | None = None
 
 
 @dataclass(frozen=True)
@@ -139,6 +143,8 @@ def check(m):
             raise LineError("answer.spread must be 3 by 3")
         if m.state not in STATES:
             raise LineError(f"answer.state is one of {', '.join(STATES)}, got {m.state!r}")
+        if m.stands is not None:
+            _rows(m.stands, 4, "answer.stands")
         for e in m.events:
             if not isinstance(e, dict) or e.get("what") not in EVENTS:
                 raise LineError(f"an event's what is one of {', '.join(EVENTS)}, got {e!r}")

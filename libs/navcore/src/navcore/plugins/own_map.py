@@ -5,6 +5,8 @@ The mapping process (apps/mapping, a program of its own) answers on a socket the
     map.status   {state: {pose: {x, y, yaw} | null, t_ns, state: ok | unsure | lost, spread, why?}, map, events, ...}
     map.grid     {res_m, origin, width, height, cells, map}
 
+`stands` come with the same answer as the pose, so what hangs on them and the robot are never in two frames. `begun_again`: the process started a new map.
+
 This module imports neither the mapper's line nor the process: only that socket joins them (scripts/check_boundaries.py).
 
 `fix` takes the process's pose for the instant of its view through the belief (`Localizer.on_fix` pairs it with the odometry of that instant, so a pose found late is put where the robot was then, and the odometry since is carried on top). Every fix is
@@ -44,6 +46,9 @@ class OwnMap(DeadReckoning):
         self.ended = False               # the process will give no pose again: waiting or looking round cannot help
         self.lost = False                # True from the process's `lost` (or no answer from it) until a fix is taken
         self.lost_why: str | None = None
+        self.stands: list = []           # the places its map is drawn from, as they lie with the last fix taken
+        self.begun_again = False         # the fix just taken is on a map the process began again: in another frame than the last
+        self._begins = 0                 # how many it had begun again at the last fix
         self.map_counter = None          # the process's count of times the whole map was put right
         self._map = None                 # the last grid the process gave, as it gave it
         self._said = None                # what `lost` was last recorded as: None, or the reason
@@ -51,6 +56,7 @@ class OwnMap(DeadReckoning):
     # ---- the pose ------------------------------------------------------------------------------------------------------
     def fix(self, record, frames_on: bool = True, fault=None, t0: float = 0.0) -> bool:
         """Ask the process where the robot is and apply it. False when it gave no pose (none yet, lost, or no answer)."""
+        self.begun_again = False
         try:
             st = self.rpc.call("map.status")
             state = st.get("state") or {}
@@ -74,6 +80,9 @@ class OwnMap(DeadReckoning):
         if near is None or not self.belief.on_fix(near[0], compose(at, compose(inverse(self._odom_at(t_ns)), near[1]))):      # the place at that view, carried to the odometry's own sample beside it
             return False
         self.map_counter = st.get("map")
+        self.stands = st.get("stands") or []
+        begins = events.get("restarted") or 0
+        self.begun_again, self._begins = begins > self._begins, begins
         self._found(record, at)
         return True
 

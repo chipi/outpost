@@ -30,6 +30,7 @@ class Service:
         self.state = {"pose": None, "t_ns": None, "state": "unsure", "why": "no view has been answered yet", "spread": None}
         self.grid = {"res_m": RES, "origin": [0.0, 0.0], "width": 0, "height": 0, "cells": "", "map": 0, "t_ns": 0}
         self.map, self.events, self.conns, self.calls = 0, {"recognised": 0, "found": 0, "put_right": 0}, [], []
+        self.stands = []
         svc = self
 
         class Handler(socketserver.StreamRequestHandler):
@@ -38,7 +39,7 @@ class Service:
                 for line in self.rfile:
                     req = json.loads(line)
                     svc.calls.append(req["method"])
-                    out = {"state": svc.state, "map": svc.map, "events": svc.events} if req["method"] == "map.status" else svc.grid
+                    out = {"state": svc.state, "map": svc.map, "events": svc.events, "stands": svc.stands} if req["method"] == "map.status" else svc.grid
                     self.wfile.write((json.dumps({"jsonrpc": "2.0", "id": req["id"], "result": out}) + "\n").encode())
                     self.wfile.flush()
 
@@ -178,6 +179,18 @@ at = 10 * S + 9 * S // 20 + S // 40
 svc.state = {"pose": {"x": 0.0, "y": 0.0, "yaw": RATE * (at - 10 * S) / S}, "t_ns": at, "state": "ok", "spread": None}
 check("a view between two samples of the odometry is paired with where the robot was between them: turning fast does not turn the map's frame",
       q.fix(record) is True and abs(q.belief.map_from_odom[2]) < 1e-9, math.degrees(q.belief.map_from_odom[2]))
+
+# ---- the places its map is drawn from, and a map begun again ----------------------------------------------------------------------------
+svc.stands = [[1, 0.0, 0.0, 0.0]]
+last_ns = p.belief._odom[-1][0]
+svc.at(0.0, 0.0, 0.0, last_ns)
+p.fix(record)
+check("the places the map is drawn from come with the pose", p.stands == [[1, 0.0, 0.0, 0.0]] and p.begun_again is False, (p.stands, p.lost_why, svc.state))
+svc.events = {**svc.events, "restarted": 1}
+p.fix(record)
+first = p.begun_again
+p.fix(record)
+check("a map begun again is said with the first pose on it, and once", first is True and p.begun_again is False, (first, p.begun_again))
 
 # ---- the socket is gone ------------------------------------------------------------------------------------------------------------------------
 events.clear()

@@ -100,6 +100,59 @@ for _ in range(40):
         moved = [(d[0] + c * x - s * y, d[1] + s * x + c * y) for x, y in moved]
 check("eighty small moves of the map's frame carry it along with no rounding", max(math.dist(a, b) for a, b in zip(moved, g.points())) < 1e-6)
 
+# ---- the map is put right, and the camera looks elsewhere ----------------------------------------------------------------------------
+LINE = [(0.05 * i + 0.025, 0.525) for i in range(-10, 30)]          # a hole's edge, half a metre to the left
+FLOOR = [(0.05 * i + 0.025, 0.05 * j + 0.025) for i in range(-10, 30) for j in range(-10, 10)]
+
+
+def remembers(stands):
+    """A robot that saw the edge from its first stand, and another 10 m on from its second."""
+    nav = types.SimpleNamespace(fp=types.SimpleNamespace(radius_m=0.11), ring_m=0.15, loco=types.SimpleNamespace(cruise_mps=0.25, brake_mps2=1.0), record=lambda **e: None, move=lambda tw: None, _applied=types.SimpleNamespace(vx=0.0))
+    nav.localisation = types.SimpleNamespace(pose=lambda: (0.5, 0.05, math.pi / 2), rest=None, stands=stands, begun_again=False)
+    own = Minder(nav)
+    own._sees_floor = True
+    own.placed()
+    for at in ((0.0, 0.0, 0.0), (10.0, 0.0, 0.0)):
+        for _ in range(LOOKS):
+            own.ground.take(at, FLOOR, LINE)
+    return own
+
+
+own = remembers([[1, 0.0, 0.0, 0.0], [2, 10.0, 0.0, 0.0]])
+before, drove = own.ground.points(), own.forward(0.17, 0.0)
+own.nav.localisation.stands = [[1, 0.0, -0.12, 0.0], [2, 10.0, 0.0, 0.0]]
+own.placed()
+here, there = ([p for p in own.ground.points() if (p[0] < 5) == first] for first in (True, False))
+check("the map put right by 12 cm where the edge was seen, the edge goes with it", all(abs(y - 0.405) < 1e-6 for _, y in here) and len(here) == len(LINE), here[:2])
+check("... and what was seen from a place that did not move stays", sorted(there) == sorted(p for p in before if p[0] > 5))
+check("the robot beside it, its camera turned away, is held 12 cm sooner", drove == 0.17 and own.forward(0.17, 0.0) == 0.0, drove)
+for k in range(1, 41):
+    own.nav.localisation.stands = [[1, 0.0, -0.12 + 0.003 * k, 0.0], [2, 10.0, 0.0, 0.0]]
+    own.placed()
+check("forty corrections of 3 mm are not lost for being small, and do not add up to more", all(abs(y - 0.525) < 0.0101 for x, y in own.ground.points() if x < 5), max(abs(y - 0.525) for x, y in own.ground.points() if x < 5))
+own.nav.localisation.stands = [[2, 10.0, 0.2, 0.0]]
+own.placed()
+check("a place the map no longer has goes with the nearest one left", all(abs(y - 0.725) < 0.0101 for x, y in own.ground.points() if x < 5), own.ground.points()[:1])
+
+two = remembers([[1, 0.0, 0.0, 0.0], [2, 10.0, 0.0, 0.0]])
+two.nav.localisation.stands = [[1, 0.0, 0.0, 0.0], [2, 0.0, -0.3, 0.0]]         # the second place turns out to be the first: its floor falls on the hole
+two.placed()
+check("where seen floor and a hole fall together, the hole stays", all(two.ground.is_missing(p) for p in LINE), sum(not two.ground.is_missing(p) for p in LINE))
+
+# the map begun again: another frame, 3 m and a quarter turn from the last. The navigator has moved the memory with the robot.
+new = remembers([[1, 0.0, 0.0, 0.0], [2, 10.0, 0.0, 0.0]])
+held = new.ground.points()
+d = (3.0, 1.0, math.pi / 2)
+new.ground.move(d)
+at = (d[0] - 0.2, d[1] + 0.5, math.pi)
+new.nav.localisation = types.SimpleNamespace(pose=lambda: at, rest=None, stands=[[9, 0.0, 0.0, 0.0]], begun_again=True)
+new.placed()
+where = [(d[0] - y, d[1] + x) for x, y in held]
+check("on a map begun again the holes stay where they are from the robot", len(new.ground.points()) == len(held) and max(min(math.dist(a, b) for b in where) for a in new.ground.points()) < 0.03, len(new.ground.points()))
+check("... floor beside it that its camera is too near to see is still floor, and farther off none is", new.ground._known((at[0], at[1])) and not new.ground._known((d[0], d[1] + 10.0)))
+ended = new._other_map()
+check("... and the leg to a place of the old map ends, once, and says why", ended["status"] == "failed" and "new map" in ended["why"] and new._other_map() is None, ended)
+
 # ---- floor nobody saw -------------------------------------------------------------------------------------------------------------
 g = Ground(0.11)
 g.take((0.0, 0.0, 0.0), *view((0.0, 0.0, 0.0), None), 0.8)

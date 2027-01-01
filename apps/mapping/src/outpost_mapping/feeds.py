@@ -1,7 +1,7 @@
 """The two streams in: the robot's odometry and the view socket's views, each on a thread of its own, both ending in `Mapping`.
 
 The robot's state stream is the navigator's (`robot.subscribe`, `robot.state`: `t_ns`, `odom.position`, `odom.yaw`). The views are asked for at VIEW_HZ; one with the same instant as the last is not new and is not passed on.
-An odometry stream that breaks is said and not retried: the mapper is then without movement and the state goes `lost` by itself (mapping.STALE_S). A view that does not come, or is refused, is said once for each reason."""
+An odometry stream that breaks is said and not retried: the mapper is then without movement, and the state is `lost` for good. A view that does not come, or is refused, is said once for each reason."""
 
 import threading
 import time
@@ -36,8 +36,13 @@ class Odometry:
             say(self.failed)
             mapping.gone(self.failed)
 
+        def on_end(why):
+            self.failed = f"the robot's odometry ended: {why}"
+            say(self.failed)
+            mapping.gone(self.failed)
+
         # a robot takes a whole number of states a second, and refuses any other
-        self.stream = jsonrpc.Stream(path, "robot.subscribe", {"hz": max(1, int(hz))}, "robot.state", on_state, on_refused=on_refused)
+        self.stream = jsonrpc.Stream(path, "robot.subscribe", {"hz": max(1, int(hz))}, "robot.state", on_state, on_refused=on_refused, on_end=on_end)
 
     def close(self) -> None:
         self.stream.close()

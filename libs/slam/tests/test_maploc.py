@@ -136,5 +136,17 @@ print(f"from a saved home: {len(saved['views'])} views kept, first drive {len(d1
 ok("a saved home is read, and a robot that starts in it is answered", len(d2.answers) == len(second.states) and len(saved["views"]) > 10)
 second.close()
 
+# --- the places it draws from --------------------------------------------------------------------------------------------------------
+def told(answers):
+    """Every place told, as it lay when told last: {t_ns: pose}, and how often anything was told."""
+    place, times = {}, 0
+    for a in answers:
+        if a.stands is not None:
+            place, times = {t: (x, y, yaw) for t, x, y, yaw in a.stands}, times + 1
+    return place, times
+
+
+place, times = told(d1.answers)
+ok("it tells where the places lie that it draws from, and not with every answer", len(place) > 10 and 0 < times < len(d1.answers), (len(place), times, len(d1.answers)))
 print(f"{'FAIL' if failures else 'PASS'}: {len(failures)} failed" + (f": {failures}" if failures else ""))
 sys.exit(1 if failures else 0)

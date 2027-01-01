@@ -173,14 +173,15 @@ class Stream:
     `confirm` (a stepped run, RFC-0062): the subscription asks for it, is in place when this returns, and every message is confirmed with a `stream.dealt` once
     `on_message` has returned, which is what its sender waits for before time goes on.
 
-    `on_refused(message)` is called when the other side answers the subscription with an error: nothing will ever come on it."""
+    `on_refused(message)` is called when the other side answers the subscription with an error: nothing will ever come on it. `on_end(why)` when the
+    stream ended and it was not closed here: the other side hung up, or the read failed."""
 
     def __init__(self, path, method: str, params: dict | None, notification: str, on_message=None, hello: dict | None = None,
-                 timeout: float = 1.0, confirm: bool = False, on_refused=None):
+                 timeout: float = 1.0, confirm: bool = False, on_refused=None, on_end=None):
         self.latest = None
         self.error = None
         self._notification, self._on_message, self._path = notification, on_message, str(path)
-        self._stop, self._on_refused = threading.Event(), on_refused
+        self._stop, self._on_refused, self._on_end = threading.Event(), on_refused, on_end
         self._confirm, self._answered = confirm, threading.Event()
         if confirm:
             params = {**(params or {}), "confirm": True}
@@ -209,6 +210,7 @@ class Stream:
                 except (TimeoutError, socket.timeout):
                     continue
                 if not chunk:
+                    self._ended("the other side closed it")
                     return
                 *lines, buf = (buf + chunk).split(b"\n")
                 for line in lines:
@@ -231,7 +233,12 @@ class Stream:
             if self._stop.is_set() and isinstance(exc, (OSError, ValueError)):
                 return                                              # closed under the read
             self.error = exc
+            self._ended(f"{type(exc).__name__}: {exc}")
             raise
+
+    def _ended(self, why: str) -> None:
+        if self._on_end is not None and not self._stop.is_set():
+            self._on_end(why)
 
     def close(self) -> None:
         self._stop.set()

@@ -2,11 +2,15 @@
 odometry's advance, never a clock), and what is never said: a pose with `lost`, an old pose after the mapper ended. No socket, no program.
 Run: cd apps/mapping && uv run --frozen python tests/test_mapping.py"""
 
+import json
 import math
+import socket
+import tempfile
 import threading
 import time
+from pathlib import Path
 
-from outpost_mapping import mapping
+from outpost_mapping import feeds, mapping
 from rig import Checks, wait_for
 from slam.line import Answer, Map, Moved, Start, View
 from slam.process import MapperGone
@@ -50,6 +54,49 @@ def make(**kw):
     f = Fake(**kw)
     return f, mapping.Mapping(f, Start(0.02, 0.03), answer_timeout_s=2.0, command="fake")
 
+
+class Robot:
+    """A robot's socket that answers the subscription, sends two states and hangs up."""
+
+    def __init__(self, folder):
+        self.path = folder / "robot.sock"
+        self._sock = socket.socket(socket.AF_UNIX)
+        self._sock.bind(str(self.path))
+        self._sock.listen(1)
+        threading.Thread(target=self._serve, daemon=True).start()
+
+    def _serve(self):
+        c, _ = self._sock.accept()
+        c.recv(4096)
+        for t in (1, 2):
+            c.sendall(json.dumps({"jsonrpc": "2.0", "method": "robot.state", "params": {"t_ns": t * S, "odom": {"position": [0.0, 0.0], "yaw": 0.0}}}).encode() + b"\n")
+        c.close()
+
+
+def _quiet(folder):
+    """A robot's socket that takes the subscription and says nothing."""
+    s = socket.socket(socket.AF_UNIX)
+    s.bind(str(folder / "quiet.sock"))
+    s.listen(1)
+    _held.append(s)
+    return folder / "quiet.sock"
+
+
+_held = []
+with tempfile.TemporaryDirectory() as tmp:
+    f, m = make()
+    said = []
+    odometry = feeds.Odometry(Robot(Path(tmp)).path, m, said.append, 10.0)
+    check("a robot whose odometry ends leaves the place lost for good, and why is said: its last place is not where it is any more",
+          wait_for(lambda: m.status()["state"]["state"] == "lost", 3.0) and "odometry" in m.status()["state"]["why"] and len(said) == 1, (m.status()["state"], said))
+    odometry.close()
+
+    f, m = make()
+    said = []
+    odometry = feeds.Odometry(_quiet(Path(tmp)), m, said.append, 10.0)
+    odometry.close()
+    time.sleep(0.3)
+    check("one that is closed here is no fault", m.status()["state"]["state"] == "unsure" and not said, (m.status()["state"], said))
 
 f, m = make()
 check("before anything the state is unsure, with no pose, and says why", m.status()["state"]["state"] == "unsure" and m.status()["state"]["pose"] is None and "no view" in m.status()["state"]["why"], m.status()["state"])

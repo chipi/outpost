@@ -1,7 +1,7 @@
 """`outpost-mapping serve`: runs one slam mapper for a robot (RFC-0069 step 4). Started with the profile, the robot's socket, the view socket, the socket to serve and the mapper's command, it checks what it needs of the profile,
 starts the mapper, feeds it, and waits for SIGTERM.
 
-    outpost-mapping serve --profile P --robot-socket S --view-socket V --socket OUT [--variant sim] [--odometry-sensor ID] [--sensor ID] [--ready-s 30] [--answer-timeout-s 10] [--view-hz 5] [--keep FILE] --mapper PATH [ARGS...]
+    outpost-mapping serve --profile P --robot-socket S --view-socket V --socket OUT [--variant sim] [--odometry-sensor ID] [--sensor ID] [--ready-s 30] [--answer-timeout-s 10] [--view-hz 5] [--keep FILE] [--ends-with PID:START] --mapper PATH [ARGS...]
 
 `--mapper` takes the rest of the line: the program a mapper is, as slam.process.ProcessMapper starts it.
 
@@ -16,6 +16,7 @@ import threading
 import time
 from pathlib import Path
 
+from runfile import parentwatch
 from runfile.behind import Behind
 from slam.process import ProcessMapper
 
@@ -83,6 +84,7 @@ def check_views(cfg, path, ready_s: float) -> None:
 
 
 def serve(args) -> None:
+    parentwatch.start_from_env({parentwatch.STARTER_ENV: args.ends_with})
     try:
         cfg = config.load(args.profile, args.variant, args.odometry_sensor, args.sensor)
     except config.ConfigError as exc:
@@ -133,6 +135,7 @@ def main(argv=None) -> None:
     s.add_argument("--variant", default="sim", choices=("sim", "real"), help="which environment's values to read")
     s.add_argument("--robot-socket", required=True, type=Path, help="the robot's socket: robot.subscribe gives the odometry")
     s.add_argument("--view-socket", required=True, type=Path, help="the socket that answers range.view")
+    s.add_argument("--ends-with", metavar="PID:START", help="end when this process is gone (runfile.parentwatch.of_this_process); one started by hand is not told")
     s.add_argument("--socket", required=True, type=Path, help="the Unix socket to serve map.status and map.grid on")
     s.add_argument("--odometry-sensor", default="odometry", help="the id of the odometry sensor in the profile")
     s.add_argument("--sensor", help="the id of the view's sensor in the profile: its range_sd_m and mount stand in for a view that carries no sigma or origin, and its id names a view that names none")

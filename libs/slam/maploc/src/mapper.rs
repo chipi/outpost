@@ -152,6 +152,7 @@ pub struct MapperConfig {
     pub island_takeover_keyframes: usize,
     /// The place is `unsure` when its spread, as a distance, is above this.
     pub unsure_sigma_m: f64,
+    pub unsure_sigma_rad: f64,
 }
 
 impl Default for MapperConfig {
@@ -214,6 +215,7 @@ impl Default for MapperConfig {
             min_map_keyframes: 3,
             island_takeover_keyframes: 12,
             unsure_sigma_m: 0.25,
+            unsure_sigma_rad: 5f64.to_radians(),
         }
     }
 }
@@ -1052,6 +1054,7 @@ impl Mapper {
         self.lost_keyframes = 0;
         self.since_full = 0;
         self.track_from(Pose2::IDENTITY);
+        self.map_version += 1;
         self.events.push(Event::MapRestarted {
             dropped,
             kept: keep.len(),
@@ -1195,7 +1198,7 @@ impl Mapper {
             half_yaw: self.cfg.loop_half_yaw_rad,
             step_yaw: 2f64.to_radians(),
         };
-        let Some(w) = match_wide(&field, &scan, win, &self.cfg.matcher) else {
+        let Some(w) = match_wide(&field, &scan, win, self.cfg.wide_min_margin, &self.cfg.matcher) else {
             return false;
         };
         if !self.wide_ok(&w.best, w.margin, scan.span_rad, self.cfg.loop_half_yaw_rad) {
@@ -1276,8 +1279,10 @@ impl Mapper {
         if r.outliers.is_empty() {
             return;
         }
+        let mut removed = Vec::new();
         for &i in r.outliers.iter().rev() {
             let e = self.graph.edges.remove(i);
+            removed.push(e.kind);
             self.events.push(Event::EdgeRejected {
                 kind: e.kind,
                 from: e.from,
@@ -1285,7 +1290,9 @@ impl Mapper {
             });
         }
         self.repair_components();
-        self.graph.optimize_only(&self.cfg.graph, |i| i >= first);
+        // A closure taken back had bent the map as far as it reached, not only the newest keyframes.
+        let bent = removed.iter().any(|k| matches!(k, EdgeKind::Loop | EdgeKind::Relocalize));
+        self.graph.optimize_only(&self.cfg.graph, |i| bent || i >= first);
     }
 
     /// Tie the heading of `node` to those of earlier keyframes that saw a wall run the way one of its own does.
@@ -1587,7 +1594,7 @@ impl Mapper {
             half_yaw,
             step_yaw: 2f64.to_radians(),
         };
-        let Some(w) = match_wide(&field, scan, win, &self.cfg.matcher) else {
+        let Some(w) = match_wide(&field, scan, win, self.cfg.wide_min_margin, &self.cfg.matcher) else {
             self.events
                 .push(searched(None, "this stop saw no obstacles".into()));
             return false;
@@ -1704,6 +1711,7 @@ impl Mapper {
     /// and resume tracking from its newest stop.
     fn join(&mut self, isl: u32, map_from_island: Pose2, matches: &[Pending]) {
         let main = self.main_island();
+        let before = (self.graph.clone(), self.island.clone());
         for i in 0..self.keyframes.len() {
             if self.island[i] == isl {
                 self.island[i] = main;
@@ -1724,7 +1732,8 @@ impl Mapper {
         let node = matches.last().expect("two matches").node;
         self.optimize();
         if self.island[node] != main {
-            // The optimized map refused the match edges: not relocalized after all.
+            // The optimized map refused the match edges: not relocalized after all, and everything lies where it lay.
+            (self.graph, self.island) = before;
             return;
         }
         let pose = self.graph.nodes[node];

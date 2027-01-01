@@ -1,11 +1,19 @@
 """A view the robot's view socket gave (`range.view`) as the line's: the answer's points are (x, y), or (x, y, z), in the robot's frame, metres. What an answer may carry besides `captured_at_ns` and `points`: `free` (where rays met nothing),
 `origin` (where the sensor stands), `sigma_m` and `sensor`. A view that lacks the sigma or the origin takes the profile's; where the profile has none either the view is refused, by the key's name."""
 
+import math
+
 from slam.line import View
 
 
 class ViewRefused(ValueError):
     """The answer cannot be a view of the line; the sentence says what is missing or wrong."""
+
+
+def _number(v, name: str) -> float:
+    if not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v):
+        raise ViewRefused(f"{name} holds {v!r}, not a number")
+    return float(v)
 
 
 def _points(rows, z: float, name: str) -> list:
@@ -31,9 +39,9 @@ def to_view(got: dict, cfg) -> View:
             raise ViewRefused("the view carries no origin and the profile has no " + (", ".join(cfg.origin_keys) or "sensor named with --sensor"))
     if not isinstance(origin, (list, tuple)) or len(origin) != 3:
         raise ViewRefused(f"origin is {origin!r}, not (x, y, z)")
-    origin = tuple(float(v) for v in origin)
+    origin = tuple(_number(v, "origin") for v in origin)
     points = _points(got.get("points"), origin[2], "points")
-    return View(t, str(got.get("sensor") or cfg.sensor or "view"), origin, float(sigma), points, _points(got.get("free"), origin[2], "free"))
+    return View(t, str(got.get("sensor") or cfg.sensor or "view"), origin, _number(sigma, "sigma_m"), points, _points(got.get("free"), origin[2], "free"))
 
 
 def sensor_gap(got: dict, cfg) -> list:
