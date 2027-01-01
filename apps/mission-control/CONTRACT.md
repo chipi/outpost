@@ -142,7 +142,7 @@ field or kind is a 422.
 | `point` | `{x, y, frame?: "site" \| "map"}` | `within_m` 0.25, `within_s` 60 | none |
 | `go_to_object` | exactly one of `kind`, `id`, `label`, or `kinds` (2 to 8, with `via` and `search`: one search for all of them, navigator contract 1.15); `area?`; `via?` `"perception"`, with a `kind` only (RFC-0058: found by the robot's remote model; `ev3-base-oak` in the simulator only); `search?` true, with `via` only (RFC-0061: go on through the rooms until it is seen) | `within_m` 0.35, `facing_deg` 45, `within_s` 300 | `{minutes}`, default 5: the exploring |
 | `go_to_area` | `{area}` (an id or a name) | `within_s` 300 | none |
-| `explore` | `{area}` or `{site: true}` | none | `{minutes}`, default 5 |
+| `explore` | `{area}` or `{site: true}` | none | `{minutes}`, default 15 |
 | `inventory` | `{areas?: [...]}` (none: the whole site) | none | `{minutes}`, default 5 |
 
 `expect` is `reach` (default) or `refuse`. `folder` is a path such as `tests/course`.
