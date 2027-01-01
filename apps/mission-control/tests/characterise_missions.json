@@ -506,7 +506,7 @@
      {
       "goal": {
        "budget": {
-        "minutes": 5.0
+        "minutes": 15.0
        },
        "done_when": {},
        "expect": "reach",
@@ -534,7 +534,7 @@
      {
       "goal": {
        "budget": {
-        "minutes": 5.0
+        "minutes": 15.0
        },
        "done_when": {},
        "expect": "reach",
@@ -841,7 +841,7 @@
   {
    "ok": {
     "budget": {
-     "minutes": 5.0
+     "minutes": 15.0
     },
     "done_when": {},
     "expect": "reach",
@@ -1221,7 +1221,7 @@
   "sha256:cf4303e74a828cf1",
   "sha256:f3568391c785bcc1",
   "sha256:cae96637b21d446a",
-  "sha256:0a581ba7a34e9426",
+  "sha256:80486620cff04bf2",
   "sha256:04c608135dfe0f4c",
   "sha256:559f2773b17232fd"
  ],
@@ -1338,7 +1338,7 @@
      },
      {
       "budget": {
-       "minutes": 5.0
+       "minutes": 15.0
       },
       "done_when": {},
       "expect": "reach",
@@ -1705,7 +1705,7 @@
     "body": {
      "goal": {
       "budget": {
-       "minutes": 5.0
+       "minutes": 15.0
       },
       "done_when": {},
       "expect": "reach",
@@ -2698,7 +2698,7 @@
        {
         "goal": {
          "budget": {
-          "minutes": 5.0
+          "minutes": 15.0
          },
          "done_when": {},
          "expect": "reach",
@@ -2734,7 +2734,7 @@
        {
         "goal": {
          "budget": {
-          "minutes": 5.0
+          "minutes": 15.0
          },
          "done_when": {},
          "expect": "reach",

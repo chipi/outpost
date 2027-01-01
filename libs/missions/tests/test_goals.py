@@ -69,6 +69,8 @@ check("the example's 'drop' is stored as fall", obj["must_not"] == [{"name": "co
 check("an object goal has a budget in minutes", obj["budget"] == {"minutes": 5.0})
 check("go_to_area", goals.validate({"name": "a", "kind": "go_to_area", "params": {"area": "kitchen"}})["params"] == {"area": "kitchen"})
 check("explore a site", goals.validate({"name": "e", "kind": "explore", "params": {"site": True}})["params"] == {"site": True})
+check("exploring has 15 minutes unless the goal says otherwise, and taking inventory keeps its 5", goals.validate({"name": "e", "kind": "explore", "params": {"site": True}})["budget"] == {"minutes": 15.0}
+      and goals.validate({"name": "i", "kind": "inventory"})["budget"] == {"minutes": 5.0})
 check("explore an area with a budget", goals.validate({"name": "e", "kind": "explore", "params": {"area": "k"},
                                                         "budget": {"minutes": 2}})["budget"] == {"minutes": 2.0})
 check("inventory with no areas is the whole site", goals.validate({"name": "i", "kind": "inventory"})["params"] == {"areas": []})
