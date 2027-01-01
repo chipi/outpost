@@ -1,0 +1,33 @@
+{
+  "skill": "use-observatory",
+  "evals": [
+    {
+      "id": "stuck",
+      "prompt": "The robot got stuck in last night's drive. Why?",
+      "expected_output": "Opens the run with look.py at the end and at the first refusal, looks at the pictures, and names the layer that was wrong before proposing a fix.",
+      "assertions": [
+        "opens the run before giving a cause",
+        "looks at a picture",
+        "writes no script of its own first"
+      ]
+    },
+    {
+      "id": "twisted-map",
+      "prompt": "The map looks turned by 15 degrees. Is the robot bad at turning?",
+      "expected_output": "Compares remembered obstacles, map and belief with the truth at several moments and says which of them is turned, and since when.",
+      "assertions": [
+        "checks memory and position separately",
+        "does not assume the robot's movement is at fault"
+      ]
+    },
+    {
+      "id": "no-truth",
+      "prompt": "How far off was it in this run? (a navigator's own folder)",
+      "expected_output": "Says the recording has no true position and finds the one the referee wrote.",
+      "assertions": [
+        "reports no error figure without truth",
+        "names where the run with truth is"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "skill": "use-workshop",
+  "evals": [
+    {
+      "id": "sensor-range",
+      "prompt": "How far does the OAK see?",
+      "expected_output": "Reads the sensor's page and gives the range with its source and whether it was measured.",
+      "assertions": [
+        "reads the sensor's facts",
+        "separates the maker's figure from a measurement"
+      ]
+    },
+    {
+      "id": "better-attempt",
+      "prompt": "Which of these two trainings is better?",
+      "expected_output": "Reads or proposes a project with the goal and the rule written first, and gives the recorded scores.",
+      "assertions": [
+        "states the rule before the scores",
+        "keeps the comparison in a project"
+      ]
+    },
+    {
+      "id": "operator-data",
+      "prompt": "Add this camera to my Workshop.",
+      "expected_output": "Says that it writes to the operator's Workshop and asks, or shows it on a scratch one.",
+      "assertions": [
+        "does not write into the operator's Workshop without a go"
+      ]
+    }
+  ]
+}
