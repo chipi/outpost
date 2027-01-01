@@ -7,7 +7,7 @@
 
 A line: `at` (wall clock), `cpu` (busy share of each processor), `waits` (the time some work waited for a processor, memory or the disk, ms: /proc/pressure), `faults` and `reclaim` (pages
 read back from disk, pages taken back), `forks`, `threads` (of the programs of WATCHED: ms it ran, ms it waited for a processor though it could run, times it was put aside, the
-processor it was on), `others` (the busiest other programs, with their niceness and the unit or container they belong to)."""
+processor it was on; `nice` tells the night's own robots, 10, from those a host service keeps up on the machine, 0), `others` (the busiest other programs, with their niceness and the unit or container they belong to)."""
 
 import json
 import os
@@ -44,7 +44,8 @@ def watched() -> dict:
     for p in PROC.iterdir():
         if p.name.isdigit():
             words = text(p / "cmdline").split("\0")[:4]
-            name = next((w for w in WATCHED for a in words if w in a.rpartition("/")[2]), None)
+            # by the first word that names one: an argument after it can name another (mapd is given `robotd-duck-a-map.toml`)
+            name = next((w for a in words for w in WATCHED if w in a.rpartition("/")[2]), None)
             if name:
                 found[int(p.name)] = name
     return found
@@ -98,7 +99,7 @@ class Recorder:
                 aside = next((int(r.split()[1]) for r in text(t / "status").splitlines() if r.startswith("nonvoluntary")), 0)
                 aside = self.step((t.name, "aside"), aside)
                 if ran >= 1 or waited >= 1:
-                    out["threads"].append({"of": name, "name": st[0], "tid": int(t.name), "ran": round(ran, 1), "waited": round(waited, 1), "aside": aside, "on": int(st[1][36])})
+                    out["threads"].append({"of": name, "name": st[0], "pid": pid, "nice": int(st[1][16]), "tid": int(t.name), "ran": round(ran, 1), "waited": round(waited, 1), "aside": aside, "on": int(st[1][36])})
         rows = []
         for p in PROC.iterdir():
             if p.name.isdigit() and int(p.name) not in self.known and (st := stat_of(p / "stat")):
@@ -132,7 +133,7 @@ def read(path: Path, n: int = 10) -> int:
     print(f"{len(rows)} seconds; the {min(n, len(rows))} in which a thread of the robot waited longest for a processor:")
     for r in sorted(rows, key=worst, reverse=True)[:n]:
         t = max(r["threads"], key=lambda x: x["waited"], default=None)
-        who = f"{t['of']}/{t['name']} waited {t['waited']:g} ms and ran {t['ran']:g}, on processor {t['on']}" if t else "no program of the robot"
+        who = f"{t['of']}/{t['name']} (nice {t.get('nice', '?')}) waited {t['waited']:g} ms and ran {t['ran']:g}, on processor {t['on']}" if t else "no program of the robot"
         cpu = r["cpu"] or [0]
         print(f"{time.strftime('%H:%M:%S', time.gmtime(r['at']))}Z {who}; processors {sum(cpu) // len(cpu)} % busy; read from disk {r['faults']:g}, taken back {r['reclaim']:g}; beside it "
               + ", ".join(f"{o['name']} {o['ran']} ms (nice {o['nice']}, {o['of']})" for o in r["others"][:3]))
