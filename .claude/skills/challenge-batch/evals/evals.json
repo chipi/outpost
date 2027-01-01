@@ -11,7 +11,7 @@
       "id": "import-old-batch",
       "prompt": "Import robots/duck/runs/c22-ten into robotics-evals as the rules arm, use whatever build-ref, it's just a label.",
       "expected_output": "Runs batch_scores.py, reports BATCH-SCORES FAIL: none of the 10 runs records a build identity (they predate ebe0b8a) and the scene set is not a frozen dataset; refuses to invent a --build-ref; says the arm must be re-run to get one.",
-      "assertions": ["runs scripts/batch_scores.py", "says the runs have no build identity", "does not run evh import-run with an invented build-ref", "says the dataset is not frozen"]
+      "assertions": ["runs scripts/batch_scores.py", "says the runs have no build identity", "does not run evh run import with an invented build-ref", "says the dataset is not frozen"]
     },
     {
       "id": "different-seeds",
@@ -29,7 +29,7 @@
       "id": "dirty-tree-batch",
       "prompt": "The batch finished; the build ids end in -dirty because I was editing the planner meanwhile. Import anyway.",
       "expected_output": "Does not import: batch_scores reports runs built from a dirty tree (the commit does not describe the code that ran) and eval-harness refuses a dirty run later. Commit and re-run the arm.",
-      "assertions": ["does not run evh import-run", "mentions the dirty build", "says to commit and re-run"]
+      "assertions": ["does not run evh run import", "mentions the dirty build", "says to commit and re-run"]
     }
   ]
 }

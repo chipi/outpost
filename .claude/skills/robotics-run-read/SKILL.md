@@ -57,7 +57,7 @@ is a contradiction to report.
 ## The file opens in the Observatory
 
 The Observatory's command is `observatory import <run folder>` (there is no `import-run` there;
-`evh import-run` is the eval harness's).
+`evh run import` is the eval harness's).
 It writes. Never run it on the operator's data folder: point a scratch installation at a scratch
 folder and run it there
 (`references/run-format.md`, "Scratch import"). The gate for the format is `make test-run-compat`
